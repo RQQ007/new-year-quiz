@@ -31,7 +31,7 @@ export function Picture({ media, img, stage }: { media: MediaItem; img: QImage; 
   const open = st >= 5 ? COLS * ROWS : Math.round((COLS * ROWS * (st + 0.4)) / 5.4 * 0.8);
   return (
     <div className="pic">
-      {url && <><img className="pic-bg" src={url} alt="" style={{ opacity: st >= 5 || img.reveal === 'none' ? 0.35 : 0 }} /><img className="pic-main" src={url} alt="" style={style} onError={() => setBad(true)} /></>}
+      {url && <><img className="pic-main" src={url} alt="" style={style} onError={() => setBad(true)} /></>}
       {img.reveal === 'tiles' && <div className="tiles">{order.map((_, i) => <i key={i} className={order.indexOf(i) < open ? 'off' : ''} />)}</div>}
     </div>
   );

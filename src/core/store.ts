@@ -2,7 +2,7 @@ import { produce, setAutoFreeze } from 'immer';
 import { useSyncExternalStore } from 'react';
 import type { AppState, Quiz, Question, MediaItem } from './types';
 import { db } from './db';
-import { defaultState } from '../data/defaultQuiz';
+import { defaultState, QUIZ_REV } from '../data/defaultQuiz';
 import { uid } from './factory';
 
 setAutoFreeze(false);
@@ -59,8 +59,8 @@ export function migrate(s: AppState): AppState {
 export async function load() {
   try {
     const s = await db.get<AppState>('state', 'current');
-    if (s?.v === 1 && (s.quiz.rev ?? 1) < 4) { // старый набор вопросов уходит в резервную копию
-      await db.set('saves', 'before-v4', { id: 'before-v4', name: 'Квиз до обновления', at: Date.now(), auto: true, state: s });
+    if (s?.v === 1 && (s.quiz.rev ?? 1) < QUIZ_REV) { // старый набор вопросов уходит в резервную копию
+      await db.set('saves', 'before-update', { id: 'before-update', name: 'Квиз до обновления', at: Date.now(), auto: true, state: s });
       state = { ...defaultState(), settings: s.settings }; await db.set('state', 'current', state);
     } else if (s?.v === 1) state = migrate(s); else await db.set('state', 'current', state);
   } catch (e) { console.error(e); status = 'error'; }
