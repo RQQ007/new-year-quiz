@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { getState } from '../core/store';
-import { buzz, judge, moreHint, moreImage, reveal, step, toggleClip, toggleTimer, answerBlitz, startBlitz } from '../core/game';
+import { buzz, judge, moreHint, moreImage, reveal, setTurnTeam, step, toggleClip, toggleTimer, answerBlitz, startBlitz } from '../core/game';
 import { unlockAudio } from '../tv/sfx';
 export const toggleFs = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => {}); };
-export const HOTKEYS: [string, string][] = [['Пробел', 'пуск и пауза таймера'], ['← →', 'назад и вперёд'], ['1–9', 'сигнал команды'], ['+ и −', 'верно и неверно'], ['Enter', 'открыть или скрыть ответ'], ['P', 'фрагмент: пуск и пауза'], ['O', 'открыть картинку сильнее'], ['H', 'подсказка'], ['F', 'полный экран'], ['Esc', 'выйти из полного экрана']];
+export const HOTKEYS: [string, string][] = [['Пробел', 'пуск и пауза таймера'], ['← →', 'назад и вперёд'], ['1–9', 'сигнал команды или кто отвечает'], ['+ и −', 'верно и неверно'], ['Enter', 'открыть или скрыть ответ'], ['P', 'фрагмент: пуск и пауза'], ['O', 'открыть картинку сильнее'], ['H', 'подсказка'], ['F', 'полный экран'], ['Esc', 'выйти из полного экрана']];
 /** e.code — клавиши работают и в русской раскладке. */
 export function useHotkeys() {
   useEffect(() => {
@@ -25,7 +25,7 @@ export function useHotkeys() {
       if (e.code === 'KeyP') return run(toggleClip);
       if (e.code === 'KeyO') return run(() => moreImage());
       if (e.code === 'KeyH') return run(() => moreHint());
-      const n = /^(Digit|Numpad)([1-9])$/.exec(e.code); if (n && s.teams[+n[2] - 1]) run(() => buzz(s.teams[+n[2] - 1].id));
+      const n = /^(Digit|Numpad)([1-9])$/.exec(e.code); if (n && s.teams[+n[2] - 1]) run(() => (g.turn ? setTurnTeam : buzz)(s.teams[+n[2] - 1].id));
     };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, []);

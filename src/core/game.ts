@@ -48,14 +48,14 @@ function put(g: Game, key: string, teamId: string, delta: number, reason: string
 function resetQ(g: Game) {
   g.open = false; g.revealed = false; g.revealStage = 0; g.hints = 0; g.marks = {};
   g.buzz = { teamId: null, blocked: [], wrong: 0, resume: 0 }; g.special = { teamId: null, stake: 0, shown: false };
-  g.clip = { playId: g.clip.playId, playing: false, alt: false }; g.bets = {}; g.betsLocked = false; g.timer.endsAt = null;
+  g.turn = null; g.clip = { playId: g.clip.playId, playing: false, alt: false }; g.bets = {}; g.betsLocked = false; g.timer.endsAt = null;
 }
 
 /* ---------- ход игры ---------- */
 export const startGame = () => update((s) => {
   s.game = { ...newGame(), status: 'running', startedAt: Date.now(), starterId: s.game.starterId, chooserId: s.game.starterId };
 });
-export const setPhase = (p: Phase) => G((g) => { pause(g); g.clip.playing = false; g.phase = p; if (p === 'winner') g.status = 'finished'; else if (g.status === 'finished') g.status = 'running'; });
+export const setPhase = (p: Phase) => G((g, s) => { pause(g); g.clip.playing = false; g.phase = p; if (p === 'winner') g.status = 'finished'; else if (g.status === 'finished') g.status = 'running'; if (p === 'board' && !s.teams.some((t) => t.id === g.chooserId)) g.chooserId = g.starterId ?? s.teams[0]?.id ?? null; });
 export const gotoRound = (i: number) => G((g, s) => {
   if (!s.quiz.rounds[i]) return;
   resetQ(g); g.roundIdx = i; g.qId = null; g.phase = 'intro'; g.status = 'running';
@@ -67,6 +67,9 @@ export function enterRound() {
   else if (r.type === 'blitz') setPhase('blitz');
   else { const q = activeQs(r)[0]; if (q) openQ(q.id); }
 }
+function startTurn(g: Game, s: AppState, id: string | undefined) {
+  if (!id) return; g.turn = { teamId: id, from: g.chooserId ?? s.teams[0].id, val: null }; g.buzz.teamId = id; g.buzz.resume = g.timer.left;
+}
 export const openQ = (id: string) => G((g, s) => {
   const f = findQ(s.quiz, id); if (!f) return;
   const { round: r, q } = f;
@@ -75,6 +78,7 @@ export const openQ = (id: string) => G((g, s) => {
   g.clip.alt = s.settings.cleanMusic !== false && !!q.clip?.audioOnly && !!s.media.find((m) => m.id === q.clip!.mediaId)?.altUrl;
   if (r.type === 'jeopardy') { g.used[id] = true; g.special.teamId = q.special === 'stake' ? g.chooserId : null; g.special.stake = isSolo(q) ? q.points || r.points : 0; }
   g.special.shown = q.special === 'none' || q.special === 'bonus' || r.type === 'final';
+  if (r.type === 'jeopardy' && mechanicOf(r, q) === 'turn' && g.special.shown) startTurn(g, s, g.chooserId ?? s.teams[0]?.id);
   g.open = g.special.shown && r.type !== 'final' ? true : r.type === 'final';
 });
 export function step(d: 1 | -1) {
@@ -111,12 +115,27 @@ export const moreHint = (d = 1) => G((g, s) => { const q = findQ(s.quiz, g.qId)?
 export const buzz = (teamId: string) => G((g, s) => {
   const f = findQ(s.quiz, g.qId);
   if (g.phase !== 'question' || !f || g.revealed || g.buzz.teamId || g.buzz.blocked.includes(teamId) || !g.special.shown) return;
-  if (mechanicOf(f.round, f.q) !== 'first') return;
+  if (mechanicOf(f.round, f.q) !== 'first') return; // по очереди и для всех сразу сигналов нет
   pause(g); g.buzz.resume = g.timer.left; g.buzz.teamId = teamId; g.clip.playing = false;
   setTimer(g, f.q.answerTimer || f.round.answerTimer); run(g);
 });
 export const cancelBuzz = () => G((g) => { g.buzz.teamId = null; setTimer(g, g.buzz.resume || g.timer.dur); });
-export const judge = (ok: boolean) => G((g, s) => {
+function applyTurn(g: Game, s: AppState) {
+  const f = findQ(s.quiz, g.qId); const t = g.turn; if (!f || !t || t.val === null) return; const { round: r, q } = f;
+  const d = t.val === 1 ? valueOf(s, r, q) : t.val === -1 ? -penaltyOf(s, r, q) : 0;
+  g.marks = {}; if (t.val) g.marks[t.teamId] = t.val === 1;
+  put(g, q.id, t.teamId, d, `${r.title}: ${f.cat?.title}, ${q.points} — ${t.val === 1 ? 'верно' : 'ошибка'}`);
+}
+/** Плюс, минус или без баллов. Можно нажать другую кнопку и исправиться: начисление заменится. */
+export const judgeTurn = (val: 1 | -1 | 0) => G((g, s) => {
+  if (!g.turn) return; pause(g); g.turn.val = val; g.buzz.teamId = null; g.revealed = true; g.revealStage = 99; g.clip.playing = false; applyTurn(g, s);
+  const i = s.teams.findIndex((t) => t.id === g.turn!.from); g.chooserId = s.teams[(i + 1) % s.teams.length]?.id ?? null;
+});
+export const setTurnTeam = (id: string) => G((g, s) => {
+  if (!g.turn || !g.qId || g.turn.teamId === id) return; put(g, g.qId, g.turn.teamId, 0, ''); g.turn.teamId = id;
+  if (g.turn.val === null) g.buzz.teamId = id; else applyTurn(g, s);
+});
+export const judge = (ok: boolean) => getState().game.turn ? judgeTurn(ok ? 1 : -1) : G((g, s) => {
   const f = findQ(s.quiz, g.qId); const t = g.buzz.teamId; if (!f || !t) return;
   const { round: r, q } = f;
   const why = `${r.title}: ${r.type === 'jeopardy' ? `${f.cat?.title}, ${q.points}` : `вопрос ${activeQs(r).findIndex((x) => x.id === q.id) + 1}`}`;
@@ -150,6 +169,7 @@ export const showSpecial = () => G((g, s) => {
   if (!g.special.teamId) return;
   g.special.shown = true; g.open = true; g.buzz.teamId = g.special.teamId;
   const f = findQ(s.quiz, g.qId)!; setTimer(g, f.q.timer || f.round.timer); g.buzz.resume = g.timer.left;
+  if (mechanicOf(f.round, f.q) === 'turn') startTurn(g, s, g.special.teamId);
 });
 export const setChooser = (id: string | null) => G((g) => { g.chooserId = id; });
 export const toggleUsed = (id: string) => G((g) => { if (g.used[id]) delete g.used[id]; else g.used[id] = true; });

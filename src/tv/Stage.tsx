@@ -94,7 +94,7 @@ function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (
 
 function Board({ s, r }: { s: AppState; r: Round }) {
   const rows = Math.max(1, ...r.categories.map((c) => c.questions.length)); const ch = s.teams.find((t) => t.id === s.game.chooserId);
-  return <div className="board-wrap"><header><h2>{r.title}</h2>{ch && <p>Выбирает <b style={{ color: ch.color }}>{ch.name}</b></p>}</header>
+  return <div className="board-wrap"><header><h2>{r.title}</h2>{ch && <p>{r.mechanic === 'turn' ? 'Ходит ' : 'Выбирает '}<b style={{ color: ch.color }}>{ch.name}</b></p>}</header>
     <div className="board" style={{ gridTemplateColumns: `1.7fr repeat(${rows}, 1fr)`, fontSize: r.categories.length > 6 ? 28 : 34 }}>{r.categories.map((c) => [<div className="b-cat" key={c.id}>{c.title}</div>, ...Array.from({ length: rows }, (_, i) => { const q: Question | undefined = c.questions[i]; return <div key={c.id + i} className={`b-cell ${!q ? 'none' : s.game.used[q.id] ? 'used' : ''}`}>{q && !s.game.used[q.id] ? fmt(q.points || r.points) : ''}</div>; })])}</div></div>;
 }
 function Blitz({ s, r }: { s: AppState; r: Round }) {

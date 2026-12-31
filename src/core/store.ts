@@ -50,10 +50,16 @@ function persist() { if (status !== 'saving') { status = 'saving'; } clearTimeou
 document.addEventListener('visibilitychange', () => { if (document.hidden && timer) void saveNow(); });
 window.addEventListener('pagehide', () => { if (timer) void saveNow(); });
 
+/** Набор 2 → 3: «Своя игра» по очереди. Команды, счёт и правки вопросов не трогаем. */
+export function migrate(s: AppState): AppState {
+  if (s.quiz.rev !== 2) return s;
+  const old = 'Команда выбирает категорию и стоимость.\nОтвечает тот, кто первым подал сигнал.\nВерно — баллы ваши, ошибка — минус столько же.\nКто ответил верно, выбирает следующий вопрос.', now = 'Команды ходят по очереди.\nКоманда выбирает категорию и стоимость и сама отвечает.\nВерно — баллы ваши, ошибка — минус столько же.\nДальше выбирает следующая команда.';
+  return { ...s, quiz: { ...s.quiz, rev: 3, rounds: s.quiz.rounds.map((r) => (r.type === 'jeopardy' && r.mechanic === 'first' ? { ...r, mechanic: 'turn' as const, rules: r.rules === old ? now : r.rules } : r)) } };
+}
 export async function load() {
   try {
     const s = await db.get<AppState>('state', 'current');
-    if (s?.v === 1) state = s; else await db.set('state', 'current', state);
+    if (s?.v === 1) state = migrate(s); else await db.set('state', 'current', state);
   } catch (e) { console.error(e); status = 'error'; }
   emit();
 }
@@ -67,7 +73,7 @@ export function update(fn: (s: AppState) => void) {
   persist(); emit();
 }
 export function replaceState(s: AppState) {
-  state = s; undoStack = []; redoStack = [];
+  state = migrate(s); undoStack = []; redoStack = [];
   ch?.postMessage({ t: 'state', from: ME, state }); emit(); return saveNow();
 }
 

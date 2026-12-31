@@ -173,7 +173,7 @@ const pick = (list: Question[], answers: string[]): Question[] => {
   return [...main, ...list.filter((x) => !ids.has(x.id)).map((x) => ({ ...x, reserve: true }))];
 };
 /** Номер набора вопросов. Увеличьте, чтобы сайт предложил обновление тем, у кого уже сохранён старый набор. */
-export const QUIZ_REV = 2;
+export const QUIZ_REV = 3;
 
 export const defaultQuiz = (): Quiz => {
   const rounds: Round[] = [
@@ -181,7 +181,7 @@ export const defaultQuiz = (): Quiz => {
     newRound({ title: 'Угадай мелодию', description: 'Хиты от 1990-х до сегодняшнего дня', accent: '#e0523d', mechanic: 'first', timer: 30, answerTimer: 10, points: 100, questions: pick(music, ['Крошка моя', 'Dragostea', 'Gangnam', 'Roses', 'Новогодняя']), rules: 'Звучит фрагмент. Кто первым подал сигнал — отвечает.\nНа ответ — 10 секунд, верный ответ — 100 баллов.\nОшиблись — право переходит соперникам.' }),
     newRound({ title: 'Кино и сериалы', description: 'Сцены, цитаты, актёры и саундтреки', accent: '#5fb3e6', timer: 30, points: 100, questions: pick(movies, ['Один дома', 'Изгой', 'Титаник', 'Форсаж', 'Иван Васильевич']), rules: 'Смотрим, слушаем и записываем ответ.\nОтвечают все команды одновременно.\nВерный ответ — 100 баллов.' }),
     newRound({ title: 'Что изображено?', description: 'Крупные планы, логотипы и знаменитые места', accent: '#7fcf8e', timer: 30, points: 100, questions: pick(visual, ['Клубника', 'Bluetooth', 'капуста', 'Curta', 'Чарынский']), rules: 'Картинка открывается постепенно.\nКоманды обсуждают и одновременно показывают ответы.\nВерный ответ — 100 баллов.' }),
-    newRound({ type: 'jeopardy', title: 'Своя игра', description: 'Пять категорий, двадцать пять вопросов', accent: '#e9c46a', mechanic: 'first', timer: 30, answerTimer: 10, points: 100, penalty: 1, categories: board, rules: 'Команда выбирает категорию и стоимость.\nОтвечает тот, кто первым подал сигнал.\nВерно — баллы ваши, ошибка — минус столько же.\nКто ответил верно, выбирает следующий вопрос.' }),
+    newRound({ type: 'jeopardy', title: 'Своя игра', description: 'Пять категорий, двадцать пять вопросов', accent: '#e9c46a', mechanic: 'turn', timer: 30, answerTimer: 10, points: 100, penalty: 1, categories: board, rules: 'Команды ходят по очереди.\nКоманда выбирает категорию и стоимость и сама отвечает.\nВерно — баллы ваши, ошибка — минус столько же.\nДальше выбирает следующая команда.' }),
     newRound({ type: 'blitz', title: 'Блиц', description: '40 секунд, пять вопросов, одна команда', accent: '#f29a5b', points: 100, questions: blitz.map((x, i) => ({ ...x, reserve: i >= 15 })), blitz: { count: 5, time: 40, bonus: 0 }, rules: 'Команды играют по очереди.\nПять коротких вопросов за 40 секунд.\nЗа каждый верный ответ — 100 баллов.' }),
     newRound({ type: 'final', title: 'Финальная ставка', description: 'Один вопрос решает всё', accent: '#e0523d', timer: 60, questions: final, limit: 1, rules: 'Читаем вопрос и делаем ставку.\nСтавка фиксируется до раскрытия ответа.\nВерно — ставка прибавляется, ошибка — вычитается.' }),
   ];

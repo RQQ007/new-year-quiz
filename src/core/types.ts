@@ -1,4 +1,5 @@
-export type Mechanic = 'all' | 'first';
+/** turn — вопрос достаётся команде, чей сейчас ход */
+export type Mechanic = 'all' | 'first' | 'turn';
 export type RoundType = 'standard' | 'jeopardy' | 'blitz' | 'final';
 export type Special = 'none' | 'cat' | 'auction' | 'bonus' | 'stake';
 export type Reveal = 'none' | 'blur' | 'zoom' | 'tiles';
@@ -48,6 +49,8 @@ export interface Game {
   clip: { playId: number; playing: boolean; alt: boolean };
   blitz: { teamId: string | null; idx: number; running: boolean; results: Record<string, boolean[]>; bonusGiven: boolean };
   bets: Record<string, number>; betsLocked: boolean;
+  /** вопрос по очереди: кто отвечает, чей был ход и что отметил ведущий (1, −1, 0) */
+  turn?: { teamId: string; from: string; val: 1 | -1 | 0 | null } | null;
   history: ScoreEvent[];
 }
 export interface Settings { sound: boolean; snow: boolean; volume: number; optionsLetters: boolean; showScoresBar: boolean; /** музыка из отрывков без рекламы */ cleanMusic?: boolean }
