@@ -1,0 +1,29 @@
+import { Play, Users, Shuffle, PencilLine, Images, Trophy, SlidersHorizontal, Archive, MonitorPlay, RotateCcw } from 'lucide-react';
+import { useApp, allQuestions } from '../core/store';
+import { ranking, startGame, activeQs } from '../core/game';
+import { fmt, plural } from '../core/tools';
+import { go, openTv } from '../ui/router';
+import { Btn, confirm, toast } from '../ui/kit';
+
+const TILES = [
+  ['teams', 'Команды', 'Названия, участники, цвета', Users], ['random', 'Жеребьёвка', 'Случайное распределение', Shuffle],
+  ['editor', 'Редактор квиза', 'Раунды, вопросы, правила', PencilLine], ['media', 'Медиатека', 'Фото, видео и музыка', Images],
+  ['scores', 'Результаты', 'Счёт и история очков', Trophy], ['settings', 'Настройки', 'Звук, экран, проверка перед игрой', SlidersHorizontal], ['saves', 'Сохранённые игры', 'Копии, экспорт, импорт', Archive],
+] as const;
+export async function begin(teams: number, running: boolean) {
+  if (!teams) { toast('Сначала добавьте хотя бы две команды', 'bad'); go('teams'); return; }
+  if (running && !(await confirm('Начать заново?', 'Счёт и ход текущей игры обнулятся. Команды и вопросы останутся.', 'Начать заново'))) return;
+  startGame(); go('host');
+}
+export function Home() {
+  const s = useApp((x) => x); const g = s.game; const people = s.teams.reduce((a, t) => a + t.members.length, 0);
+  const live = g.status !== 'idle'; const lead = ranking(s)[0]; const qs = s.quiz.rounds.reduce((a, r) => a + activeQs(r).length, 0); const spare = allQuestions(s.quiz).length - qs;
+  const st = g.status === 'idle' ? 'Не начата' : g.status === 'finished' ? 'Завершена' : g.phase === 'lobby' ? 'Готова к старту' : `Раунд ${g.roundIdx + 1}`;
+  return <div className="home">
+    <section className="hero"><div><h1>{s.quiz.title}</h1><p>{live && g.status === 'running' && g.phase !== 'lobby' ? `Идёт раунд ${g.roundIdx + 1}: «${s.quiz.rounds[g.roundIdx]?.title}».${lead && lead.score > 0 ? ` Впереди ${lead.team.name}, ${fmt(lead.score)}.` : ''}` : g.status === 'finished' ? 'Игра окончена. Можно посмотреть итоги или начать новую.' : 'Добавьте команды, выведите экран на телевизор и начинайте.'}</p>
+      <div className="row">{live ? <><Btn kind="primary xl" icon={<Play size={22} />} onClick={() => go('host')}>Продолжить игру</Btn><Btn kind="xl" icon={<RotateCcw size={20} />} onClick={() => begin(s.teams.length, true)}>Начать заново</Btn></> : <Btn kind="primary xl" icon={<Play size={22} />} onClick={() => begin(s.teams.length, false)}>Начать игру</Btn>}
+        <Btn kind="xl" icon={<MonitorPlay size={20} />} onClick={() => openTv() || toast('Браузер заблокировал окно: разрешите всплывающие окна', 'bad')}>Окно для телевизора</Btn></div></div>
+      <dl className="stats"><div><dt>Статус</dt><dd className="txt">{st}</dd></div><div><dt>{plural(s.teams.length, 'Команда', 'Команды', 'Команд')}</dt><dd>{s.teams.length}</dd></div><div><dt>{plural(people, 'Участник', 'Участника', 'Участников')}</dt><dd>{people}</dd></div><div><dt>{plural(s.quiz.rounds.length, 'Раунд', 'Раунда', 'Раундов')}</dt><dd>{s.quiz.rounds.length}</dd></div><div><dt>{plural(qs, 'Вопрос', 'Вопроса', 'Вопросов')}{spare > 0 && `, ещё ${spare} в запасе`}</dt><dd>{qs}</dd></div></dl></section>
+    <nav className="tiles-nav">{TILES.map(([r, t, d, I]) => <a key={r} href={'#/' + r} className={'tile t-' + r}><I size={26} /><b>{t}</b><span>{d}</span></a>)}</nav>
+  </div>;
+}
