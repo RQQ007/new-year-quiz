@@ -34,7 +34,7 @@ if (ch) ch.onmessage = (e) => {
   const m = e.data;
   if (m.from === ME) return;
   if (m.t === 'state') { state = m.state; undoStack = []; redoStack = []; emit(); }
-  if (m.t === 'game') { state = { ...state, game: m.game, teams: m.teams, settings: m.settings }; emit(); }
+  if (m.t === 'game') { state = { ...state, game: m.game, teams: m.teams, settings: m.settings, draw: m.draw }; emit(); }
   if (m.t === 'tv') { tv = m.tv; emit(); }
 };
 setInterval(() => { if (tv && !tvAlive()) { tv = null; emit(); } }, 2000);
@@ -69,7 +69,7 @@ export function update(fn: (s: AppState) => void) {
   state = produce(state, (d) => { fn(d as AppState); });
   if (prev === state) return;
   const onlyGame = prev.quiz === state.quiz && prev.media === state.media;
-  ch?.postMessage(onlyGame ? { t: 'game', from: ME, game: state.game, teams: state.teams, settings: state.settings } : { t: 'state', from: ME, state });
+  ch?.postMessage(onlyGame ? { t: 'game', from: ME, game: state.game, teams: state.teams, settings: state.settings, draw: state.draw } : { t: 'state', from: ME, state });
   persist(); emit();
 }
 export function replaceState(s: AppState) {

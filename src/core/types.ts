@@ -33,10 +33,10 @@ export interface Round {
   blitz: { count: number; time: number; bonus: number };
   maxBet: number;
 }
-export interface Quiz { id: string; title: string; subtitle: string; rounds: Round[]; rev?: number }
+export interface Quiz { id: string; title: string; subtitle: string; rounds: Round[]; rev?: number; /** текст приветствия */ welcome?: string }
 export interface Team { id: string; name: string; color: string; members: { id: string; name: string }[] }
 export interface ScoreEvent { id: string; key: string; teamId: string; delta: number; reason: string; at: number; undone: boolean; roundId?: string }
-export type Phase = 'lobby' | 'intro' | 'question' | 'board' | 'blitz' | 'scores' | 'winner';
+export type Phase = 'welcome' | 'draw' | 'lobby' | 'intro' | 'question' | 'board' | 'blitz' | 'scores' | 'winner';
 export interface Game {
   status: 'idle' | 'running' | 'finished'; startedAt: number;
   phase: Phase; roundIdx: number; qId: string | null;
@@ -55,7 +55,7 @@ export interface Game {
 }
 export interface Settings { sound: boolean; snow: boolean; volume: number; optionsLetters: boolean; showScoresBar: boolean; /** музыка из отрывков без рекламы */ cleanMusic?: boolean }
 export interface Trash { id: string; at: number; roundId: string; catId?: string; question?: Question; round?: Round; index: number }
-export interface Draw { names: string; count: number; result: string[][] | null }
+export interface Draw { names: string; count: number; result: string[][] | null; /** когда запущена жеребьёвка; пусто — идёт ввод имён */ at?: number | null }
 export interface AppState {
   v: 1; quiz: Quiz; media: MediaItem[]; teams: Team[]; game: Game; settings: Settings;
   versions: Record<string, { at: number; q: Question }[]>; trash: Trash[]; draw: Draw;

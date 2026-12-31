@@ -28,7 +28,7 @@ export function Host() {
     {keys && <Modal title="Горячие клавиши" onClose={() => setKeys(false)}><dl className="keys">{HOTKEYS.map(([k, d]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{d}</dd></div>)}</dl></Modal>}</div>;
 }
 function nextLabel(s: AppState, r?: Round) {
-  const g = s.game; if (g.phase === 'lobby') return 'Первый раунд'; if (g.phase === 'intro') return r?.type === 'jeopardy' ? 'Открыть поле' : r?.type === 'blitz' ? 'К блицу' : 'Первый вопрос';
+  const g = s.game; if (g.phase === 'welcome') return 'К жеребьёвке'; if (g.phase === 'lobby' || g.phase === 'draw') return 'Первый раунд'; if (g.phase === 'intro') return r?.type === 'jeopardy' ? 'Открыть поле' : r?.type === 'blitz' ? 'К блицу' : 'Первый вопрос';
   if (g.phase === 'scores') return s.quiz.rounds[g.roundIdx + 1] ? 'Следующий раунд' : 'Победитель'; if (g.phase === 'winner') return 'Игра окончена'; if (r?.type === 'jeopardy' && g.phase === 'question') return 'К полю'; if (g.phase === 'board' || g.phase === 'blitz') return 'Счёт';
   const l = r ? A.activeQs(r) : []; return l.findIndex((q) => q.id === g.qId) + 1 >= l.length ? 'Счёт' : 'Следующий вопрос';
 }
@@ -39,6 +39,7 @@ function HostScores({ s }: { s: AppState }) {
 function Idle({ s, r }: { s: AppState; r?: Round }) {
   const g = s.game;
   if (g.phase === 'intro' && r) return <><h2>{r.title}</h2><p className="pre">{r.rules}</p>{r.type === 'jeopardy' && <Chooser s={s} label="Кто ходит первым" />}{r.type !== 'jeopardy' && !A.activeQs(r).length && <p className="neg">В раунде нет вопросов. Добавьте их в редакторе.</p>}</>;
+  if (g.phase === 'welcome' || g.phase === 'draw') return <><h2>{g.phase === 'draw' ? 'Жеребьёвка' : 'Приветствие'}</h2><p className="muted">Имена и названия команд вводятся на самом показе.</p><Btn kind="primary" onClick={() => go('play')}>Открыть показ</Btn></>;
   if (g.phase === 'lobby') return <><h2>Заставка</h2><p className="muted">На телевизоре название квиза и составы команд. Когда все готовы, начинайте первый раунд.</p></>;
   if (g.phase === 'scores' && r) return <RoundTotals key={r.id} s={s} r={r} />;
   const rk = A.ranking(s); return <><h2>Победитель</h2><ol className="mini-rank">{rk.map((x) => <li key={x.team.id}><b>{x.team.name}</b><span>{fmt(x.score)}</span></li>)}</ol></>;

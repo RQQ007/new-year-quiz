@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AppState, Question, Round } from '../core/types';
-import { activeQs, blitzPack, curQ, curRound, isSolo, nextVideo, ranking, fallbackAlt, timerLeft, valueOf } from '../core/game';
+import { activeQs, blitzPack, curQ, curRound, isSolo, nextVideo, openQ, ranking, fallbackAlt, timerLeft, valueOf } from '../core/game';
 import { fmt, plural } from '../core/tools';
 import { Clip, type ClipStatus } from './Clip';
 import { Confetti, Picture, Score, ScoreBar, Snow } from './bits';
 import { sfx } from './sfx';
+import { DrawScene, Welcome } from './Show';
 
 export const useTick = (on: boolean) => { const [, f] = useState(0); useEffect(() => { if (!on) return; const i = setInterval(() => f((n) => n + 1), 100); return () => clearInterval(i); }, [on]); };
 const SPECIAL = { none: '', cat: 'Кот в мешке', auction: 'Аукцион', bonus: 'Бонусный вопрос', stake: 'Вопрос со ставкой' };
 const SPECIAL_TXT = { none: '', cat: 'Вопрос достаётся одной команде. Кому — решает команда, выбравшая ячейку', auction: 'Команды торгуются: отвечает та, что поставит больше', bonus: 'Двойные баллы и никакого штрафа', stake: 'Команда сама назначает цену этому вопросу' };
 
 /** Сцена 1920×1080, которая масштабируется под любое окно. */
-export function Stage({ s, live = false, onStatus }: { s: AppState; live?: boolean; onStatus?: (c: ClipStatus, n: string) => void }) {
+/** ctl — сцена в руках ведущего: на ней можно вводить имена и нажимать ячейки. */
+export function Stage({ s, live = false, ctl = false, onStatus }: { s: AppState; live?: boolean; ctl?: boolean; onStatus?: (c: ClipStatus, n: string) => void }) {
   const box = useRef<HTMLDivElement>(null); const [k, setK] = useState(0);
   useLayoutEffect(() => {
     const el = box.current!; const f = () => setK(Math.min(el.clientWidth / 1920, el.clientHeight / 1080));
@@ -24,20 +26,22 @@ export function Stage({ s, live = false, onStatus }: { s: AppState; live?: boole
       <div className={`stage phase-${g.phase}`} style={{ transform: `translate(-50%,-50%) scale(${k})`, '--accent': r?.accent ?? '#e9c46a' } as React.CSSProperties}>
         <div className="garland" aria-hidden>{Array.from({ length: 32 }, (_, i) => <i key={i} style={{ animationDelay: `${(i % 5) * 0.7}s`, top: 8 + Math.sin((i / 31) * Math.PI * 4) ** 2 * 18 }} />)}</div>
         {s.settings.snow && <Snow />}
-        <div className="stage-in" key={g.phase + g.roundIdx}>{body(s, r, live, onStatus)}</div>
+        <div className="stage-in" key={g.phase + g.roundIdx}>{body(s, r, live, ctl, onStatus)}</div>
         <Clips s={s} live={live} onStatus={onStatus} />
         {bar && <ScoreBar s={s} />}
       </div>
     </div>
   );
 }
-function body(s: AppState, r: Round | undefined, live: boolean, onStatus?: (c: ClipStatus, n: string) => void) {
+function body(s: AppState, r: Round | undefined, live: boolean, ctl: boolean, onStatus?: (c: ClipStatus, n: string) => void) {
   switch (s.game.phase) {
+    case 'welcome': return <Welcome s={s} />;
+    case 'draw': return <DrawScene s={s} live={live} ctl={ctl} />;
     case 'lobby': return <Lobby s={s} />;
     case 'scores': return <Scores s={s} />;
     case 'winner': return <Winner s={s} />;
     case 'intro': return r && <Intro s={s} r={r} />;
-    case 'board': return r && <Board s={s} r={r} />;
+    case 'board': return r && <Board s={s} r={r} ctl={ctl} />;
     case 'blitz': return r && <Blitz s={s} r={r} />;
     case 'question': return <Quest key={s.game.qId} s={s} live={live} onStatus={onStatus} />;
   }
@@ -92,10 +96,10 @@ function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (
   );
 }
 
-function Board({ s, r }: { s: AppState; r: Round }) {
+function Board({ s, r, ctl }: { s: AppState; r: Round; ctl: boolean }) {
   const rows = Math.max(1, ...r.categories.map((c) => c.questions.length)); const ch = s.teams.find((t) => t.id === s.game.chooserId);
   return <div className="board-wrap"><header><h2>{r.title}</h2>{ch && <p>{r.mechanic === 'turn' ? 'Ходит ' : 'Выбирает '}<b style={{ color: ch.color }}>{ch.name}</b></p>}</header>
-    <div className="board" style={{ gridTemplateColumns: `1.7fr repeat(${rows}, 1fr)`, fontSize: r.categories.length > 6 ? 28 : 34 }}>{r.categories.map((c) => [<div className="b-cat" key={c.id}>{c.title}</div>, ...Array.from({ length: rows }, (_, i) => { const q: Question | undefined = c.questions[i]; return <div key={c.id + i} className={`b-cell ${!q ? 'none' : s.game.used[q.id] ? 'used' : ''}`}>{q && !s.game.used[q.id] ? fmt(q.points || r.points) : ''}</div>; })])}</div></div>;
+    <div className="board" style={{ gridTemplateColumns: `1.7fr repeat(${rows}, 1fr)`, fontSize: r.categories.length > 6 ? 28 : 34 }}>{r.categories.map((c) => [<div className="b-cat" key={c.id}>{c.title}</div>, ...Array.from({ length: rows }, (_, i) => { const q: Question | undefined = c.questions[i]; const can = ctl && q && !s.game.used[q.id]; return <div key={c.id + i} role={can ? 'button' : undefined} onClick={can ? () => openQ(q.id) : undefined} className={`b-cell ${!q ? 'none' : s.game.used[q.id] ? 'used' : ''} ${can ? 'can' : ''}`}>{q && !s.game.used[q.id] ? fmt(q.points || r.points) : ''}</div>; })])}</div></div>;
 }
 function Blitz({ s, r }: { s: AppState; r: Round }) {
   const b = s.game.blitz; const t = s.teams.find((x) => x.id === b.teamId);

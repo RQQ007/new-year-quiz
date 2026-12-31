@@ -1,6 +1,7 @@
 import type { AppState, Game, Mechanic, Phase, Question, Round } from './types';
 import { edit, findQ, getState, update } from './store';
-import { newGame, uid } from './factory';
+import { newGame, newTeam, uid } from './factory';
+import { distribute } from './tools';
 
 /* ---------- чтение ---------- */
 export const activeQs = (r: Round): Question[] => {
@@ -55,6 +56,21 @@ function resetQ(g: Game) {
 export const startGame = () => update((s) => {
   s.game = { ...newGame(), status: 'running', startedAt: Date.now(), starterId: s.game.starterId, chooserId: s.game.starterId };
 });
+/** Показ с самого начала: приветствие, жеребьёвка, игра. Прежние имена подставляются. */
+export const startShow = () => update((s) => {
+  s.game = { ...newGame(), status: 'running', startedAt: Date.now(), phase: 'welcome' };
+  if (!s.draw.names.trim()) s.draw.names = s.teams.flatMap((t) => t.members.map((m) => m.name)).join('\n');
+  if (s.teams.length > 1) s.draw.count = s.teams.length; s.draw.at = null; s.draw.result = null;
+});
+export const drawNames = (s: AppState) => s.draw.names.split('\n').map((x) => x.trim()).filter(Boolean);
+/** Раздать участников. Названия и цвета команд при повторной жеребьёвке остаются. */
+export const deal = () => update((s) => {
+  const names = drawNames(s); const n = s.draw.count; if (names.length < n) return;
+  while (s.teams.length < n) s.teams.push(newTeam(s.teams.length));
+  for (const t of s.teams.splice(n)) { s.game.history = s.game.history.filter((e) => e.teamId !== t.id); if (s.game.chooserId === t.id) s.game.chooserId = null; if (s.game.starterId === t.id) s.game.starterId = null; }
+  distribute(names, n).forEach((l, i) => { s.teams[i].members = l.map((name) => ({ id: uid(), name })); });
+  s.draw.at = Date.now();
+});
 export const setPhase = (p: Phase) => G((g, s) => { pause(g); g.clip.playing = false; g.phase = p; if (p === 'winner') g.status = 'finished'; else if (g.status === 'finished') g.status = 'running'; if (p === 'board' && !s.teams.some((t) => t.id === g.chooserId)) g.chooserId = g.starterId ?? s.teams[0]?.id ?? null; });
 export const gotoRound = (i: number) => G((g, s) => {
   if (!s.quiz.rounds[i]) return;
@@ -83,8 +99,10 @@ export const openQ = (id: string) => G((g, s) => {
 });
 export function step(d: 1 | -1) {
   const s = getState(); const r = curRound(s); if (!r) return; const g = s.game;
+  if (g.phase === 'welcome') { if (d > 0) setPhase('draw'); return; }
+  if (g.phase === 'draw') { if (d > 0) { if (s.draw.at && s.teams.length) gotoRound(0); } else if (s.draw.at) update((x) => { x.draw.at = null; }); else setPhase('welcome'); return; }
   if (g.phase === 'lobby') { if (d > 0) gotoRound(0); return; }
-  if (g.phase === 'intro') { if (d > 0) enterRound(); else if (g.roundIdx > 0) gotoRound(g.roundIdx - 1); return; }
+  if (g.phase === 'intro') { if (d > 0) enterRound(); else if (g.roundIdx > 0) gotoRound(g.roundIdx - 1); else if (s.draw.at) setPhase('draw'); return; }
   if (g.phase === 'scores') { if (d > 0) (s.quiz.rounds[g.roundIdx + 1] ? gotoRound(g.roundIdx + 1) : setPhase('winner')); else if (g.qId) setPhase('question'); else setPhase('intro'); return; }
   if (g.phase === 'winner') { if (d < 0) setPhase('scores'); return; }
   if (r.type === 'jeopardy') { if (g.phase === 'question') setPhase('board'); else if (d > 0) setPhase('scores'); else setPhase('intro'); return; }

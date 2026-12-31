@@ -19,19 +19,23 @@ import { Settings } from './pages/Settings';
 import { Media } from './pages/Media';
 import { Host } from './pages/Host';
 import { Tv } from './pages/Tv';
+import { Play } from './pages/Play';
+import { showOnly } from './ui/mode';
 import { Editor } from './editor/Editor';
 import { Cloud, CloudAlert, CloudUpload, Radio, Snowflake } from 'lucide-react';
 
-const NAV = [['host', 'Игра'], ['teams', 'Команды'], ['random', 'Жеребьёвка'], ['editor', 'Редактор'], ['media', 'Медиатека'], ['scores', 'Результаты'], ['saves', 'Сохранения'], ['settings', 'Настройки']];
+const NAV = [['host', 'Пульт'], ['teams', 'Команды'], ['random', 'Жеребьёвка'], ['editor', 'Редактор'], ['media', 'Медиатека'], ['scores', 'Результаты'], ['saves', 'Сохранения'], ['settings', 'Настройки']];
 function Saved() {
   const s = useSaveStatus(); const I = s === 'saved' ? Cloud : s === 'saving' ? CloudUpload : CloudAlert;
   return <button className={'saved ' + s} onClick={() => void saveNow()} title="Сохранить сейчас"><I size={18} />{s === 'saved' ? 'Сохранено' : s === 'saving' ? 'Сохраняем…' : 'Не сохранено'}</button>;
 }
 function App() {
-  const route = useRoute(); const run = useApp((s) => s.game.status === 'running'); const [p, sub] = route.split('/'); const game = p === 'tv' || p === 'host';
+  const route = useRoute(); const run = useApp((s) => s.game.status === 'running'); const [p, sub] = route.split('/'); const game = p === 'tv' || p === 'host' || p === 'play';
   useEffect(() => { const i = setInterval(expire, 100); return () => clearInterval(i); }, []);
-  useEffect(() => { document.body.classList.toggle('no-scroll', p === 'tv'); window.scrollTo(0, 0); }, [p]);
+  useEffect(() => { document.body.classList.toggle('no-scroll', p === 'tv' || p === 'play' || showOnly); window.scrollTo(0, 0); }, [p]);
   if (p === 'tv') return <Hot on><Tv /><UiLayer /></Hot>;
+  if (p === 'play') return <Hot on><Play /><UiLayer /></Hot>;
+  if (showOnly) return <><Home /><UiLayer /></>;
   const page = { home: <Home />, teams: <Teams />, random: <Random />, scores: <Scores />, saves: <Saves />, settings: <Settings />, media: <Media />, host: <Host />, editor: <Editor sub={sub} /> }[p] ?? <Home />;
   return <Hot on={game}><header className="top"><a className="brand" href="#/home"><Snowflake size={22} />New Year Quiz</a><nav>{NAV.map(([r, t]) => <a key={r} href={'#/' + r} aria-current={p === r ? 'page' : undefined}>{r === 'host' && run && <Radio size={15} />}{t}</a>)}</nav><Saved /></header><main className={'main p-' + p}>{page}</main><UiLayer /></Hot>;
 }
