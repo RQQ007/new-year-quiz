@@ -1,4 +1,2 @@
-/** Когда квиз будет готов, поставьте false: на сайте останется только кнопка «Играть». */
-export const EDITING = true;
-/** Посмотреть будущий вид, ничего не меняя: добавить к адресу ?final */
-export const showOnly = !EDITING || new URLSearchParams(location.search).has('final');
+/** На сайте только игра. Редактор и остальные разделы открываются по адресу с ?edit */
+export const showOnly = !new URLSearchParams(location.search).has('edit');

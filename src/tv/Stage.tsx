@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AppState, Question, Round } from '../core/types';
+import type { AppState, MediaItem, Question, Round } from '../core/types';
 import { activeQs, blitzPack, curQ, curRound, isSolo, nextVideo, openQ, ranking, fallbackAlt, timerLeft, valueOf } from '../core/game';
 import { fmt, plural } from '../core/tools';
 import { Clip, type ClipStatus } from './Clip';
-import { Confetti, Picture, Score, ScoreBar, Snow } from './bits';
+import { Confetti, Picture, Score, ScoreBar, Snow, useMediaUrl } from './bits';
 import { sfx } from './sfx';
 import { DrawScene, Welcome } from './Show';
+import { CheckScene, EntryScene, OrderScene } from './Rounds';
+import { Gifts, Ground, Santa, Tree } from '../ui/Decor';
 
 export const useTick = (on: boolean) => { const [, f] = useState(0); useEffect(() => { if (!on) return; const i = setInterval(() => f((n) => n + 1), 100); return () => clearInterval(i); }, [on]); };
 const SPECIAL = { none: '', cat: 'Кот в мешке', auction: 'Аукцион', bonus: 'Бонусный вопрос', stake: 'Вопрос со ставкой' };
@@ -20,12 +22,13 @@ export function Stage({ s, live = false, ctl = false, onStatus }: { s: AppState;
     f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect();
   }, []);
   const g = s.game; const r = curRound(s); useSounds(s, live);
-  const bar = s.settings.showScoresBar && s.teams.length > 0 && ['intro', 'question', 'board', 'blitz'].includes(g.phase);
+  const bar = s.settings.showScoresBar && s.teams.length > 0 && !['welcome', 'draw', 'lobby', 'winner'].includes(g.phase);
   return (
     <div className="stage-box" ref={box}>
       <div className={`stage phase-${g.phase}`} style={{ transform: `translate(-50%,-50%) scale(${k})`, '--accent': r?.accent ?? '#e9c46a' } as React.CSSProperties}>
         <div className="garland" aria-hidden>{Array.from({ length: 32 }, (_, i) => <i key={i} style={{ animationDelay: `${(i % 5) * 0.7}s`, top: 8 + Math.sin((i / 31) * Math.PI * 4) ** 2 * 18 }} />)}</div>
         {s.settings.snow && <Snow />}
+        <Scenery phase={g.phase} />
         <div className="stage-in" key={g.phase + g.roundIdx}>{body(s, r, live, ctl, onStatus)}</div>
         <Clips s={s} live={live} onStatus={onStatus} />
         {bar && <ScoreBar s={s} />}
@@ -38,7 +41,9 @@ function body(s: AppState, r: Round | undefined, live: boolean, ctl: boolean, on
     case 'welcome': return <Welcome s={s} />;
     case 'draw': return <DrawScene s={s} live={live} ctl={ctl} />;
     case 'lobby': return <Lobby s={s} />;
-    case 'scores': return <Scores s={s} />;
+    case 'check': return r && <CheckScene r={r} />;
+    case 'order': return <OrderScene s={s} live={live} ctl={ctl} />;
+    case 'scores': return r?.paper ? <EntryScene s={s} r={r} ctl={ctl} /> : <Scores s={s} />;
     case 'winner': return <Winner s={s} />;
     case 'intro': return r && <Intro s={s} r={r} />;
     case 'board': return r && <Board s={s} r={r} ctl={ctl} />;
@@ -55,6 +60,11 @@ function Clips({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (
     return <Clip key={q.id + m.id + q.clip!.start} media={m} clip={q.clip!} active={on} playId={on ? g.clip.playId : 0} playing={on && g.clip.playing} alt={on ? g.clip.alt : false} live={live} revealed={on && g.revealed} volume={s.settings.volume}
       onStatus={on ? (c, n) => { onStatus?.(c, n); if (live && c === 'error' && m.altUrl && !g.clip.alt && q.clip!.audioOnly && onStatus) fallbackAlt(); } : undefined} />; })}</div>;
 }
+/** Зимний фон: на заставках полный, у вопросов только сугроб и ёлочка в углу. */
+function Scenery({ phase }: { phase: string }) {
+  const calm = ['question', 'board', 'blitz'].includes(phase);
+  return <div className={`scenery ${calm ? 'calm' : ''} sc-${phase}`} aria-hidden><Ground forest={!calm} />{phase === 'winner' ? <><Tree className="t-left" /><Tree className="t-right" /><Santa className="s-win" /><Gifts className="g-win" /></> : phase === 'intro' ? <Santa className="s-intro" /> : calm && phase !== 'board' ? <Tree className="t-mini" /> : null}</div>;
+}
 function Lobby({ s }: { s: AppState }) {
   return <div className="lobby"><p className="kicker">{s.quiz.subtitle}</p><h1>{s.quiz.title}</h1>
     {s.teams.length > 0 && <div className="lobby-teams" data-n={Math.min(4, s.teams.length)}>{s.teams.map((t) => <div key={t.id} style={{ '--c': t.color } as React.CSSProperties}><h3>{t.name}</h3><p>{t.members.map((m) => m.name).join(', ')}</p></div>)}</div>}</div>;
@@ -69,25 +79,27 @@ export function Timer({ s, big }: { s: AppState; big?: boolean }) {
 const sizeFor = (t: string, media: boolean) => { const n = t.length; const w = Math.max(...t.split(/\s+/).map((x) => x.length)); return media ? Math.min(n < 45 ? 56 : n < 90 ? 46 : 38, Math.floor(700 / w)) : n < 60 ? 88 : n < 110 ? 72 : n < 170 ? 60 : 50; };
 
 function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (c: ClipStatus, n: string) => void }) {
-  const f = curQ(s); const g = s.game; if (!f) return <div className="lobby"><h1>Вопрос не найден</h1></div>;
+  useTick(!!s.game.timer.endsAt); const f = curQ(s); const g = s.game; if (!f) return <div className="lobby"><h1>Вопрос не найден</h1></div>;
   const { round: r, q, cat } = f; const list = activeQs(r); const no = list.findIndex((x) => x.id === q.id) + 1;
   const im = q.image && s.media.find((m) => m.id === q.image!.mediaId); const cl = q.clip && s.media.find((m) => m.id === q.clip!.mediaId);
   const val = valueOf(s, r, q); const buzzT = s.teams.find((t) => t.id === g.buzz.teamId);
   if (!g.special.shown) { const t = s.teams.find((x) => x.id === g.special.teamId);
     return <div className="special"><p className="kicker">{cat?.title ?? r.title}</p><h1>{SPECIAL[q.special]}</h1><p className="lead">{SPECIAL_TXT[q.special]}</p>{t && <div className="special-who" style={{ '--c': t.color } as React.CSSProperties}><b>{t.name}</b>{g.special.stake > 0 && <span>{fmt(g.special.stake)}</span>}</div>}</div>; }
-  const hasMedia = !!(im || cl); const fin = r.type === 'final';
+  const hasMedia = !!(im || cl); const fin = r.type === 'final'; const ans = g.revealed && s.media.find((m) => m.id === q.answerImage?.mediaId);
+  // на листках картинка открывается сама, но не до конца
+  const auto = r.paper && !g.review && im ? Math.floor((1 - timerLeft(g) / Math.max(1, g.timer.dur)) * 3.99) : 0; const over = r.paper && !g.review && !g.autoT && !g.timer.endsAt && g.timer.left === 0;
   return (
     <div className={`quest ${hasMedia ? 'has-media' : ''}`}>
-      <header><div><span className="pill">{cat?.title ?? r.title}</span>{r.type === 'jeopardy' || fin ? null : no > 0 && <span className="count">Вопрос {no} из {list.length}</span>}{q.special === 'bonus' && <span className="pill gold">Бонус: ×2 без штрафа</span>}{!fin && <span className="cost">{fmt(val)} {plural(val, 'балл', 'балла', 'баллов')}</span>}</div><Timer s={s} /></header>
+      <header><div>{r.paper ? <span className="count big">{g.review ? 'Ответ' : 'Вопрос'} {no} <small>из {list.length}</small></span> : <span className="pill">{cat?.title ?? r.title}</span>}{q.special === 'bonus' && <span className="pill gold">Бонус: ×2 без штрафа</span>}{!fin && !r.paper && <span className="cost">{fmt(val)} {plural(val, 'балл', 'балла', 'баллов')}</span>}</div>{!g.review && <div className="t-wrap">{over && <b>Время!</b>}<Timer s={s} /></div>}</header>
       <main>
         {hasMedia && <div className="media-frame">
-          {im && q.image && <div className={cl ? 'pic-side' : 'pic-full'}><Picture media={im} img={q.image} stage={g.revealStage} /></div>}
+          {im && q.image && <div className={cl ? 'pic-side' : 'pic-full'}><Picture media={im} img={q.image} stage={Math.max(g.revealStage, auto)} /></div>}
         </div>}
         <div className="q-text">
           <h2 style={{ fontSize: sizeFor(q.text, hasMedia) }}>{q.text}</h2>
-          {q.options.length > 0 && <div className="options">{q.options.map((o, i) => <div key={i} className={g.revealed ? (o === q.answer || q.answer.startsWith(o) || q.answer.toLowerCase().includes(o.toLowerCase()) ? 'right' : 'dim') : ''}>{s.settings.optionsLetters && <b>{'АБВГДЕЖЗ'[i]}</b>}{o}</div>)}</div>}
+          {q.options.length > 0 && !(g.revealed && hasMedia) && <div className="options">{q.options.map((o, i) => <div key={i} className={g.revealed ? (o === q.answer || q.answer.startsWith(o) || q.answer.toLowerCase().includes(o.toLowerCase()) ? 'right' : 'dim') : ''}>{s.settings.optionsLetters && <b>{'АБВГДЕЖЗ'[i]}</b>}{o}</div>)}</div>}
           {g.hints > 0 && !g.revealed && <ol className="hints">{q.hints.slice(0, g.hints).map((h, i) => <li key={i}>{h}</li>)}</ol>}
-          {g.revealed && <div className="answer"><small>Ответ</small><strong style={{ fontSize: q.answer.length > 45 ? 46 : q.answer.length > 26 || hasMedia ? 54 : 76 }}>{q.answer}</strong>{q.explanation && <p>{q.explanation}</p>}</div>}
+          {g.revealed && <div className="answer"><small>Ответ</small><strong style={{ fontSize: q.answer.length > 45 ? 46 : q.answer.length > 26 || hasMedia ? 54 : 76 }}>{q.answer}</strong>{ans && <AnswerPic m={ans} />}{q.explanation && <p className={q.explanation.length > 170 ? 'fine' : ''}>{q.explanation}</p>}</div>}
           {fin && !g.revealed && <div className="bets">{s.teams.map((t) => <span key={t.id} className={g.bets[t.id] !== undefined ? 'set' : ''} style={{ '--c': t.color } as React.CSSProperties}>{t.name}: {g.betsLocked ? fmt(g.bets[t.id] ?? 0) : g.bets[t.id] !== undefined ? 'ставка сделана' : 'думает'}</span>)}</div>}
         </div>
       </main>
@@ -96,6 +108,7 @@ function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (
   );
 }
 
+function AnswerPic({ m }: { m: MediaItem }) { const { url } = useMediaUrl(m); return url ? <img className="answer-pic" src={url} alt={m.title} /> : null; }
 function Board({ s, r, ctl }: { s: AppState; r: Round; ctl: boolean }) {
   const rows = Math.max(1, ...r.categories.map((c) => c.questions.length)); const ch = s.teams.find((t) => t.id === s.game.chooserId);
   return <div className="board-wrap"><header><h2>{r.title}</h2>{ch && <p>{r.mechanic === 'turn' ? 'Ходит ' : 'Выбирает '}<b style={{ color: ch.color }}>{ch.name}</b></p>}</header>

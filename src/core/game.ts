@@ -1,7 +1,7 @@
 import type { AppState, Game, Mechanic, Phase, Question, Round } from './types';
 import { edit, findQ, getState, update } from './store';
 import { newGame, newTeam, uid } from './factory';
-import { distribute } from './tools';
+import { distribute, shuffle } from './tools';
 
 /* ---------- чтение ---------- */
 export const activeQs = (r: Round): Question[] => {
@@ -56,11 +56,10 @@ function resetQ(g: Game) {
 export const startGame = () => update((s) => {
   s.game = { ...newGame(), status: 'running', startedAt: Date.now(), starterId: s.game.starterId, chooserId: s.game.starterId };
 });
-/** Показ с самого начала: приветствие, жеребьёвка, игра. Прежние имена подставляются. */
+/** Новая сессия: чистый лист, сразу к вводу участников. */
 export const startShow = () => update((s) => {
-  s.game = { ...newGame(), status: 'running', startedAt: Date.now(), phase: 'welcome' };
-  if (!s.draw.names.trim()) s.draw.names = s.teams.flatMap((t) => t.members.map((m) => m.name)).join('\n');
-  if (s.teams.length > 1) s.draw.count = s.teams.length; s.draw.at = null; s.draw.result = null;
+  s.teams = []; s.draw = { names: '', count: 2, result: null, at: null };
+  s.game = { ...newGame(), status: 'running', startedAt: Date.now(), phase: 'draw' };
 });
 export const drawNames = (s: AppState) => s.draw.names.split('\n').map((x) => x.trim()).filter(Boolean);
 /** Раздать участников. Названия и цвета команд при повторной жеребьёвке остаются. */
@@ -86,34 +85,47 @@ export function enterRound() {
 function startTurn(g: Game, s: AppState, id: string | undefined) {
   if (!id) return; g.turn = { teamId: id, from: g.chooserId ?? s.teams[0].id, val: null }; g.buzz.teamId = id; g.buzz.resume = g.timer.left;
 }
-export const openQ = (id: string) => G((g, s) => {
+export const openQ = (id: string, review = false) => G((g, s) => {
   const f = findQ(s.quiz, id); if (!f) return;
   const { round: r, q } = f;
   resetQ(g); g.qId = id; g.phase = 'question'; g.roundIdx = s.quiz.rounds.findIndex((x) => x.id === r.id);
-  setTimer(g, q.timer || r.timer);
+  g.review = review; g.autoT = false; setTimer(g, q.timer || r.timer);
   g.clip.alt = s.settings.cleanMusic !== false && !!q.clip?.audioOnly && !!s.media.find((m) => m.id === q.clip!.mediaId)?.altUrl;
   if (r.type === 'jeopardy') { g.used[id] = true; g.special.teamId = q.special === 'stake' ? g.chooserId : null; g.special.stake = isSolo(q) ? q.points || r.points : 0; }
   g.special.shown = q.special === 'none' || q.special === 'bonus' || r.type === 'final';
-  if (r.type === 'jeopardy' && mechanicOf(r, q) === 'turn' && g.special.shown) startTurn(g, s, g.chooserId ?? s.teams[0]?.id);
-  g.open = g.special.shown && r.type !== 'final' ? true : r.type === 'final';
+  g.open = g.special.shown || r.type === 'final';
+  if (review) { g.revealed = true; g.revealStage = 99; return; }
+  if (r.type === 'jeopardy' && mechanicOf(r, q) === 'turn' && g.special.shown) { startTurn(g, s, g.chooserId ?? s.teams[0]?.id); run(g); }
+  // на листках всё идёт само: фрагмент включается, время пошло
+  if (r.paper) { if (q.clip) { g.clip.playId++; g.clip.playing = true; g.autoT = true; } else run(g); }
 });
+/** Фрагмент зазвучал (или не смог) — пора запускать время. */
+export const clipStarted = () => { const g = getState().game; if (g.autoT && g.phase === 'question') G((x) => { x.autoT = false; if (!x.timer.endsAt) run(x); }); };
+/** Жребий: кто первым ходит в «Своей игре». */
+export const dealOrder = () => G((g, s) => { g.order = shuffle(s.teams.map((t) => t.id)); g.orderAt = Date.now(); g.chooserId = g.order[0] ?? null; g.phase = 'order'; });
+/** Выход: сессия стирается целиком — команды, имена, очки. Вопросы остаются. */
+export const endSession = () => update((s) => { s.teams = []; s.draw = { names: '', count: 2, result: null, at: null }; s.game = newGame(); });
+const nextTeam = (g: Game, s: AppState, from: string) => { const l = g.order?.filter((id) => s.teams.some((t) => t.id === id)); const o = l?.length === s.teams.length ? l : s.teams.map((t) => t.id); return o[(o.indexOf(from) + 1) % o.length] ?? null; };
 export function step(d: 1 | -1) {
   const s = getState(); const r = curRound(s); if (!r) return; const g = s.game;
   if (g.phase === 'welcome') { if (d > 0) setPhase('draw'); return; }
-  if (g.phase === 'draw') { if (d > 0) { if (s.draw.at && s.teams.length) gotoRound(0); } else if (s.draw.at) update((x) => { x.draw.at = null; }); else setPhase('welcome'); return; }
+  if (g.phase === 'draw') { if (d > 0) { if (s.draw.at && s.teams.length) gotoRound(0); } else if (s.draw.at) update((x) => { x.draw.at = null; }); return; }
   if (g.phase === 'lobby') { if (d > 0) gotoRound(0); return; }
-  if (g.phase === 'intro') { if (d > 0) enterRound(); else if (g.roundIdx > 0) gotoRound(g.roundIdx - 1); else if (s.draw.at) setPhase('draw'); return; }
-  if (g.phase === 'scores') { if (d > 0) (s.quiz.rounds[g.roundIdx + 1] ? gotoRound(g.roundIdx + 1) : setPhase('winner')); else if (g.qId) setPhase('question'); else setPhase('intro'); return; }
+  if (g.phase === 'intro') { if (d > 0) { if (r.type === 'jeopardy' && r.mechanic === 'turn' && s.teams.length > 1) { if (g.order) setPhase('order'); else dealOrder(); } else enterRound(); } else if (g.roundIdx > 0) gotoRound(g.roundIdx - 1); else if (s.draw.at) setPhase('draw'); return; }
+  if (g.phase === 'order') { setPhase(d > 0 ? 'board' : 'intro'); return; }
+  const list = activeQs(r);
+  if (g.phase === 'check') { const q = d > 0 ? list[0] : list.at(-1); if (q) openQ(q.id, d > 0); return; }
+  if (g.phase === 'scores') { if (d > 0) (s.quiz.rounds[g.roundIdx + 1] ? gotoRound(g.roundIdx + 1) : setPhase('winner')); else if (r.paper && list.length) openQ(list.at(-1)!.id, true); else if (r.type === 'jeopardy') setPhase('board'); else if (g.qId) setPhase('question'); else setPhase('intro'); return; }
   if (g.phase === 'winner') { if (d < 0) setPhase('scores'); return; }
   if (r.type === 'jeopardy') { if (g.phase === 'question') setPhase('board'); else if (d > 0) setPhase('scores'); else setPhase('intro'); return; }
   if (g.phase === 'blitz') { if (g.blitz.running) return; setPhase(d > 0 ? 'scores' : 'intro'); return; }
-  const list = activeQs(r); const i = list.findIndex((q) => q.id === g.qId); const n = list[i + d];
-  if (n) openQ(n.id); else setPhase(d > 0 ? 'scores' : 'intro');
+  const i = list.findIndex((q) => q.id === g.qId); const n = list[i + d];
+  if (n) openQ(n.id, !!g.review); else if (r.paper) setPhase(g.review ? (d > 0 ? 'scores' : 'check') : d > 0 ? 'check' : 'intro'); else setPhase(d > 0 ? 'scores' : 'intro');
 }
 export const toggleTimer = () => G((g) => {
   if (g.phase === 'blitz') return;
   if (g.phase !== 'question') return;
-  if (g.timer.endsAt) pause(g); else run(g);
+  g.autoT = false; if (g.timer.endsAt) pause(g); else run(g);
 });
 export const resetTimer = (dur?: number) => G((g) => setTimer(g, dur ?? g.timer.dur));
 export const addTime = (n: number) => G((g) => { g.timer.left = Math.max(0, timerLeft(g) + n); g.timer.dur = Math.max(g.timer.dur, g.timer.left); if (g.timer.endsAt) g.timer.endsAt = Date.now() + g.timer.left * 1000; });
@@ -121,10 +133,12 @@ export const addTime = (n: number) => G((g) => { g.timer.left = Math.max(0, time
 export function expire() {
   const g = getState().game;
   if (!g.timer.endsAt || g.timer.endsAt > Date.now()) return;
-  update((s) => { s.game.timer.endsAt = null; s.game.timer.left = 0; });
+  update((s) => { s.game.timer.endsAt = null; s.game.timer.left = 0;
+    // в «Своей игре» время вышло — ответ открывается сам
+    if (s.game.phase === 'question' && curRound(s)?.type === 'jeopardy' && s.game.special.shown) { s.game.revealed = true; s.game.revealStage = 99; } });
   if (g.phase === 'blitz' && g.blitz.running) finishBlitz();
 }
-export const reveal = () => G((g) => { g.revealed = !g.revealed; if (g.revealed) { pause(g); g.revealStage = 99; g.betsLocked = true; } else g.revealStage = 0; });
+export const reveal = () => G((g, s) => { if (curRound(s)?.paper) return; g.revealed = !g.revealed; if (g.revealed) { pause(g); g.revealStage = 99; g.betsLocked = true; } else g.revealStage = 0; });
 export const REVEAL_STEPS = 5;
 export const moreImage = (d = 1) => G((g) => { g.revealStage = Math.max(0, Math.min(REVEAL_STEPS, g.revealStage + d)); });
 export const moreHint = (d = 1) => G((g, s) => { const q = findQ(s.quiz, g.qId)?.q; g.hints = Math.max(0, Math.min(q?.hints.length ?? 0, g.hints + d)); });
@@ -147,7 +161,7 @@ function applyTurn(g: Game, s: AppState) {
 /** Плюс, минус или без баллов. Можно нажать другую кнопку и исправиться: начисление заменится. */
 export const judgeTurn = (val: 1 | -1 | 0) => G((g, s) => {
   if (!g.turn) return; pause(g); g.turn.val = val; g.buzz.teamId = null; g.revealed = true; g.revealStage = 99; g.clip.playing = false; applyTurn(g, s);
-  const i = s.teams.findIndex((t) => t.id === g.turn!.from); g.chooserId = s.teams[(i + 1) % s.teams.length]?.id ?? null;
+  g.chooserId = nextTeam(g, s, g.turn.from);
 });
 export const setTurnTeam = (id: string) => G((g, s) => {
   if (!g.turn || !g.qId || g.turn.teamId === id) return; put(g, g.qId, g.turn.teamId, 0, ''); g.turn.teamId = id;
@@ -187,7 +201,7 @@ export const showSpecial = () => G((g, s) => {
   if (!g.special.teamId) return;
   g.special.shown = true; g.open = true; g.buzz.teamId = g.special.teamId;
   const f = findQ(s.quiz, g.qId)!; setTimer(g, f.q.timer || f.round.timer); g.buzz.resume = g.timer.left;
-  if (mechanicOf(f.round, f.q) === 'turn') startTurn(g, s, g.special.teamId);
+  if (mechanicOf(f.round, f.q) === 'turn') { startTurn(g, s, g.special.teamId); run(g); }
 });
 export const setChooser = (id: string | null) => G((g) => { g.chooserId = id; });
 export const toggleUsed = (id: string) => G((g) => { if (g.used[id]) delete g.used[id]; else g.used[id] = true; });
@@ -209,7 +223,7 @@ export const fallbackAlt = () => G((g) => { if (g.clip.alt) return; g.clip.alt =
 
 /* ---------- финал ---------- */
 export const setBet = (teamId: string, n: number) => G((g, s) => { if (g.betsLocked) return; const r = curRound(s)!; g.bets[teamId] = Math.max(0, Math.min(maxBetFor(s, r, teamId), Math.round(n) || 0)); });
-export const lockBets = (v: boolean) => G((g) => { g.betsLocked = v; });
+export const lockBets = (v: boolean) => G((g) => { g.betsLocked = v; if (v && !g.revealed) run(g); else pause(g); });
 
 /* ---------- блиц ---------- */
 export const pickBlitz = (teamId: string) => G((g, s) => { const r = curRound(s)!; if (g.blitz.running) return; g.blitz.teamId = teamId; g.blitz.idx = 0; setTimer(g, r.blitz.time); });

@@ -10,7 +10,7 @@ import type { ClipStatus } from '../tv/Clip';
 export function Tv() {
   const s = useApp((x) => x); const popup = window.name === 'new-year-quiz-tv'; const [un, setUn] = useState(() => !!navigator.userActivation?.hasBeenActive); const [idle, setIdle] = useState(false); const st = useRef<{ clip: ClipStatus; note: string }>({ clip: 'idle', note: '' }); const u = useRef(un); u.current = un;
   const rep = () => reportTv({ ...st.current, unlocked: u.current });
-  useEffect(() => { document.title = 'Телевизор · New Year Quiz'; rep(); const i = setInterval(rep, 1200); addEventListener('pagehide', tvClosed); return () => { clearInterval(i); removeEventListener('pagehide', tvClosed); tvClosed(); document.title = 'New Year Quiz'; }; }, []);
+  useEffect(() => { document.title = 'Телевизор · New Year Quiz'; rep(); const i = setInterval(rep, 1200); addEventListener('pagehide', tvClosed); return () => { clearInterval(i); removeEventListener('pagehide', tvClosed); tvClosed(); document.title = 'Новогодний квиз'; }; }, []);
   useEffect(() => { const ok = (e: Event) => { if ((e.target as HTMLElement).closest?.('.tv-gate') && e.type === 'pointerdown') return; unlockAudio(); setUn(true); u.current = true; rep(); }; addEventListener('pointerdown', ok); addEventListener('keydown', ok); return () => { removeEventListener('pointerdown', ok); removeEventListener('keydown', ok); }; }, []);
   useEffect(() => { let t = window.setTimeout(() => setIdle(true), 2500); const f = () => { setIdle(false); clearTimeout(t); t = window.setTimeout(() => setIdle(true), 2500); }; addEventListener('pointermove', f); return () => { clearTimeout(t); removeEventListener('pointermove', f); }; }, []);
   useEffect(() => { st.current = { clip: 'idle', note: '' }; rep(); }, [s.game.qId]);

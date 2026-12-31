@@ -23,6 +23,8 @@ export interface Question {
   penalty: number | null; attempts: number; mechanic: 'default' | Mechanic; special: Special;
   hints: string[]; note: string; reserve: boolean;
   image?: QImage; clip?: QClip;
+  /** картинка, которая появляется вместе с ответом */
+  answerImage?: { mediaId: string };
 }
 export interface Category { id: string; title: string; questions: Question[] }
 export interface Round {
@@ -32,11 +34,13 @@ export interface Round {
   questions: Question[]; categories: Category[];
   blitz: { count: number; time: number; bonus: number };
   maxBet: number;
+  /** ответы на листках: сначала все вопросы, потом проверка и ввод баллов */
+  paper?: boolean;
 }
 export interface Quiz { id: string; title: string; subtitle: string; rounds: Round[]; rev?: number; /** текст приветствия */ welcome?: string }
 export interface Team { id: string; name: string; color: string; members: { id: string; name: string }[] }
 export interface ScoreEvent { id: string; key: string; teamId: string; delta: number; reason: string; at: number; undone: boolean; roundId?: string }
-export type Phase = 'welcome' | 'draw' | 'lobby' | 'intro' | 'question' | 'board' | 'blitz' | 'scores' | 'winner';
+export type Phase = 'welcome' | 'draw' | 'order' | 'check' | 'lobby' | 'intro' | 'question' | 'board' | 'blitz' | 'scores' | 'winner';
 export interface Game {
   status: 'idle' | 'running' | 'finished'; startedAt: number;
   phase: Phase; roundIdx: number; qId: string | null;
@@ -51,6 +55,9 @@ export interface Game {
   bets: Record<string, number>; betsLocked: boolean;
   /** вопрос по очереди: кто отвечает, чей был ход и что отметил ведущий (1, −1, 0) */
   turn?: { teamId: string; from: string; val: 1 | -1 | 0 | null } | null;
+  /** проверка листков */ review?: boolean;
+  /** таймер ждёт, пока зазвучит фрагмент */ autoT?: boolean;
+  /** очередь команд в «Своей игре» */ order?: string[]; orderAt?: number;
   history: ScoreEvent[];
 }
 export interface Settings { sound: boolean; snow: boolean; volume: number; optionsLetters: boolean; showScoresBar: boolean; /** музыка из отрывков без рекламы */ cleanMusic?: boolean }

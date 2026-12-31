@@ -52,14 +52,17 @@ window.addEventListener('pagehide', () => { if (timer) void saveNow(); });
 
 /** Набор 2 → 3: «Своя игра» по очереди. Команды, счёт и правки вопросов не трогаем. */
 export function migrate(s: AppState): AppState {
-  if (s.quiz.rev !== 2) return s;
+  if (s.quiz.rev !== 2) return s; // дальше набор 4: его целиком ставит load()
   const old = 'Команда выбирает категорию и стоимость.\nОтвечает тот, кто первым подал сигнал.\nВерно — баллы ваши, ошибка — минус столько же.\nКто ответил верно, выбирает следующий вопрос.', now = 'Команды ходят по очереди.\nКоманда выбирает категорию и стоимость и сама отвечает.\nВерно — баллы ваши, ошибка — минус столько же.\nДальше выбирает следующая команда.';
   return { ...s, quiz: { ...s.quiz, rev: 3, rounds: s.quiz.rounds.map((r) => (r.type === 'jeopardy' && r.mechanic === 'first' ? { ...r, mechanic: 'turn' as const, rules: r.rules === old ? now : r.rules } : r)) } };
 }
 export async function load() {
   try {
     const s = await db.get<AppState>('state', 'current');
-    if (s?.v === 1) state = migrate(s); else await db.set('state', 'current', state);
+    if (s?.v === 1 && (s.quiz.rev ?? 1) < 4) { // старый набор вопросов уходит в резервную копию
+      await db.set('saves', 'before-v4', { id: 'before-v4', name: 'Квиз до обновления', at: Date.now(), auto: true, state: s });
+      state = { ...defaultState(), settings: s.settings }; await db.set('state', 'current', state);
+    } else if (s?.v === 1) state = migrate(s); else await db.set('state', 'current', state);
   } catch (e) { console.error(e); status = 'error'; }
   emit();
 }

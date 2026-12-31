@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Minus, Plus, Shuffle, X, Play, Users, RotateCcw } from 'lucide-react';
+import { Minus, Plus, Shuffle, X, ArrowRight, Users, RotateCcw } from 'lucide-react';
 import type { AppState } from '../core/types';
 import { activeQs, deal, drawNames, gotoRound } from '../core/game';
 import { update } from '../core/store';
 import { plural } from '../core/tools';
 import { newTeam } from '../core/factory';
 import { WELCOME } from '../data/defaultQuiz';
+import { Tree } from '../ui/Decor';
 import { sfx, unlockAudio } from './sfx';
 
 export function Welcome({ s }: { s: AppState }) {
@@ -26,7 +27,7 @@ function Names({ s, ctl }: { s: AppState; ctl: boolean }) {
   const add = (t: string) => { const l = t.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean); if (!l.length) return; update((d) => { const have = drawNames(d); for (const x of l) { let y = x, k = 2; while (have.some((h) => h.toLowerCase() === y.toLowerCase())) y = `${x} ${k++}`; have.push(y); } d.draw.names = have.join('\n'); }); setV(''); };
   const few = names.length < n;
   return <div className="d-names"><header><h1>Жеребьёвка</h1><p className="lead">{ctl ? 'Впишите всех, кто играет' : 'Собираем участников'}</p></header>
-    <div className="d-list" ref={list}>{names.map((x, i) => <span key={x} className="d-chip">{x}{ctl && <button aria-label={`Убрать ${x}`} onClick={() => update((d) => { d.draw.names = drawNames(d).filter((_, k) => k !== i).join('\n'); })}><X size={24} /></button>}</span>)}{!names.length && <p className="d-empty">{ctl ? 'Имена появятся здесь' : 'Скоро начнём'}</p>}</div>
+    <Tree className="t-names" /><div className="d-list" ref={list}>{names.map((x, i) => <span key={x} className="d-chip">{x}{ctl && <button aria-label={`Убрать ${x}`} onClick={() => update((d) => { d.draw.names = drawNames(d).filter((_, k) => k !== i).join('\n'); })}><X size={24} /></button>}</span>)}{!names.length && <p className="d-empty">{ctl ? 'Имена появятся здесь' : 'Скоро начнём'}</p>}</div>
     {ctl && <form onSubmit={(e) => { e.preventDefault(); add(v); }}><input ref={inp} value={v} placeholder="Имя и Enter" aria-label="Имя участника" onChange={(e) => (/[,;]/.test(e.target.value) ? add(e.target.value) : setV(e.target.value))} onPaste={(e) => { const t = e.clipboardData.getData('text'); if (/[\n,;]/.test(t)) { e.preventDefault(); add(v + t); } }} /><button type="submit" className="d-btn" disabled={!v.trim()}>Добавить</button></form>}
     <aside><div className="d-stat"><Users size={44} /><b>{names.length}</b><span>{plural(names.length, 'участник', 'участника', 'участников')}</span></div>
       <div className="d-count"><span>Сколько команд</span><div>{ctl && <button aria-label="Меньше команд" disabled={n <= 2} onClick={() => update((d) => { d.draw.count = Math.max(2, n - 1); })}><Minus size={40} /></button>}<b>{n}</b>{ctl && <button aria-label="Больше команд" disabled={n >= 10} onClick={() => update((d) => { d.draw.count = Math.min(10, n + 1); })}><Plus size={40} /></button>}</div>{!few && <small>{split(names.length, n)}</small>}</div>
@@ -116,6 +117,6 @@ function Drum({ s, live, ctl }: { s: AppState; live: boolean; ctl: boolean }) {
       : <h2 style={{ fontSize: fit(t.name, c.w) }}>{t.name}</h2>}</div></section>; })}
     {L.toks.map((q) => <span key={q.id} className={`tok ${done ? 'home' : ''}`} style={{ fontSize: L.font, '--c': s.teams[q.team]?.color, ...(done ? { transform: `translate(${q.x}px,${q.y}px) translate(-50%,-50%)`, opacity: 1 } : {}) } as React.CSSProperties}>{q.name}</span>)}
     {!done && ctl && <button className="d-skip" onClick={() => update((d) => { d.draw.at = at - 1e7; })}>Пропустить</button>}
-    {done && ctl && <footer><button className="d-btn" onClick={() => update((d) => { d.draw.at = null; })}><Users size={30} />Изменить список</button><button className="d-btn" onClick={() => { unlockAudio(); deal(); }}><RotateCcw size={30} />Перебросить жребий</button>{s.game.status === 'running' && <button className="d-go" onClick={() => gotoRound(0)}><Play size={36} />Играть</button>}</footer>}</div>;
+    {done && ctl && <footer><button className="d-btn" onClick={() => update((d) => { d.draw.at = null; })}><Users size={30} />Изменить список</button><button className="d-btn" onClick={() => { unlockAudio(); deal(); }}><RotateCcw size={30} />Перебросить жребий</button>{s.game.status === 'running' && <button className="d-go" onClick={() => gotoRound(0)}>Далее<ArrowRight size={36} /></button>}</footer>}</div>;
 }
 const fit = (t: string, w: number) => Math.max(22, Math.min(46, (w - 60) / Math.max(1, t.length) / 0.74));
