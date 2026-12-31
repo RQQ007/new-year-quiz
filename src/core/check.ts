@@ -3,6 +3,7 @@ import { ytApi, ytError } from '../tv/Clip';
 import { mediaUrl } from './tools';
 import { update } from './store';
 
+const testers = () => { const h = document.querySelector('dialog[open]') ?? document.body; let e = h.querySelector<HTMLElement>(':scope > .testers'); if (!e) { e = document.createElement('div'); e.className = 'testers'; h.append(e); } return e; };
 type R = { ok: boolean; note: string };
 const later = (ms: number, r: R) => new Promise<R>((f) => setTimeout(() => f(r), ms));
 /** Настоящая проверка: ролик беззвучно запускается, картинка и звук загружаются. */
@@ -10,10 +11,10 @@ export async function testMedia(m: MediaItem): Promise<R> {
   if (m.src === 'youtube') {
     if (!m.ytId) return { ok: false, note: 'Не указан ролик' };
     let YT; try { YT = await ytApi(); } catch { return { ok: false, note: 'YouTube недоступен' }; }
-    const wrap = document.createElement('div'); wrap.style.cssText = 'position:fixed;right:0;bottom:0;width:240px;height:200px;opacity:.01;pointer-events:none;z-index:-1'; const el = document.createElement('div'); wrap.append(el); document.body.append(wrap);
+    const wrap = document.createElement('div'); wrap.className = 'tester'; const el = document.createElement('div'); wrap.append(el); testers().append(wrap); // YouTube не запускает невидимый плеер, поэтому показываем его в углу
     let p: { destroy(): void; mute(): void; playVideo(): void } | null = null; const Y = YT;
     const r = await Promise.race([later(15000, { ok: false, note: 'Ролик не запустился за 15 секунд' }), new Promise<R>((res) => {
-      p = new Y.Player(el, { width: 240, height: 200, videoId: m.ytId, playerVars: { start: Math.floor(m.start ?? 0), playsinline: 1, controls: 0, origin: location.origin },
+      p = new Y.Player(el, { width: 260, height: 200, videoId: m.ytId, playerVars: { start: Math.floor(m.start ?? 0), playsinline: 1, controls: 0, origin: location.origin },
         events: { onReady: () => { p!.mute(); p!.playVideo(); }, onStateChange: (e: { data: number }) => e.data === 1 && res({ ok: true, note: 'Воспроизводится' }), onError: (e: { data: number }) => res({ ok: false, note: 'YouTube: ' + ytError(e.data) }) } });
     })]);
     try { (p as { destroy(): void } | null)?.destroy(); } catch { /* уже удалён */ } wrap.remove(); return r;
@@ -32,5 +33,5 @@ export async function checkAndSave(m: MediaItem): Promise<R> {
 export async function checkAll(items: MediaItem[], on: (done: number, bad: number) => void) {
   let i = 0, done = 0, bad = 0;
   const w = async () => { while (i < items.length) { const m = items[i++]; const r = await checkAndSave(m); if (!r.ok) bad++; on(++done, bad); } };
-  await Promise.all([w(), w(), w()]); return bad;
+  await Promise.all([w(), w()]); return bad;
 }

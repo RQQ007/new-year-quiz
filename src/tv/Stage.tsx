@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AppState, Question, Round } from '../core/types';
-import { activeQs, blitzPack, curQ, curRound, isSolo, ranking, setAlt, timerLeft, valueOf } from '../core/game';
+import { activeQs, blitzPack, curQ, curRound, isSolo, ranking, fallbackAlt, timerLeft, valueOf } from '../core/game';
 import { fmt, plural } from '../core/tools';
 import { Clip, type ClipStatus } from './Clip';
 import { Confetti, Picture, Score, ScoreBar, Snow } from './bits';
@@ -47,13 +47,13 @@ function Lobby({ s }: { s: AppState }) {
     {s.teams.length > 0 && <div className="lobby-teams" data-n={Math.min(4, s.teams.length)}>{s.teams.map((t) => <div key={t.id} style={{ '--c': t.color } as React.CSSProperties}><h3>{t.name}</h3><p>{t.members.map((m) => m.name).join(', ')}</p></div>)}</div>}</div>;
 }
 function Intro({ s, r }: { s: AppState; r: Round }) {
-  return <div className="intro"><div className="intro-num">{s.game.roundIdx + 1}</div><div><p className="kicker">Раунд {s.game.roundIdx + 1} из {s.quiz.rounds.length}</p><h1 className={r.title.length > 18 ? 'long' : ''}>{r.title}</h1><p className="lead">{r.description}</p><ul>{r.rules.split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ul></div></div>;
+  return <div className="intro"><div className="intro-num">{s.game.roundIdx + 1}</div><div><p className="kicker">Раунд {s.game.roundIdx + 1} из {s.quiz.rounds.length}</p><h1 className={r.title.length > 13 ? 'long' : ''}>{r.title}</h1><p className="lead">{r.description}</p><ul>{r.rules.split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ul></div></div>;
 }
 export function Timer({ s, big }: { s: AppState; big?: boolean }) {
   const t = s.game.timer; useTick(!!t.endsAt); const left = timerLeft(s.game); const p = t.dur ? left / t.dur : 0; const R = 52, C = 2 * Math.PI * R;
   return <div className={`timer ${big ? 'big' : ''} ${t.endsAt && left <= 5 ? 'hot' : ''} ${!t.endsAt ? 'still' : ''}`}><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r={R} /><circle className="arc" cx="60" cy="60" r={R} strokeDasharray={C} strokeDashoffset={C * (1 - p)} /></svg><b>{Math.ceil(left)}</b></div>;
 }
-const sizeFor = (t: string, media: boolean) => { const n = t.length; return media ? (n < 45 ? 56 : n < 90 ? 46 : 38) : n < 60 ? 88 : n < 110 ? 72 : n < 170 ? 60 : 50; };
+const sizeFor = (t: string, media: boolean) => { const n = t.length; const w = Math.max(...t.split(/\s+/).map((x) => x.length)); return media ? Math.min(n < 45 ? 56 : n < 90 ? 46 : 38, Math.floor(790 / w)) : n < 60 ? 88 : n < 110 ? 72 : n < 170 ? 60 : 50; };
 
 function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (c: ClipStatus, n: string) => void }) {
   const f = curQ(s); const g = s.game; if (!f) return <div className="lobby"><h1>Вопрос не найден</h1></div>;
@@ -69,7 +69,7 @@ function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (
       <main>
         {hasMedia && <div className="media-frame">
           {cl && q.clip && <Clip media={cl} clip={q.clip} playId={g.clip.playId} playing={g.clip.playing} alt={g.clip.alt} live={live} revealed={g.revealed} volume={s.settings.volume}
-            onStatus={(c, n) => { onStatus?.(c, n); if (live && c === 'error' && cl.altUrl && !g.clip.alt && q.clip!.audioOnly && onStatus) setAlt(true); }} />}
+            onStatus={(c, n) => { onStatus?.(c, n); if (live && c === 'error' && cl.altUrl && !g.clip.alt && q.clip!.audioOnly && onStatus) fallbackAlt(); }} />}
           {im && q.image && <div className={cl ? 'pic-side' : 'pic-full'}><Picture media={im} img={q.image} stage={g.revealStage} /></div>}
         </div>}
         <div className="q-text">

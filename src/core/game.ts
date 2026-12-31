@@ -153,6 +153,9 @@ export const toggleClip = () => G((g) => { if (!g.clip.playId) g.clip.playId++; 
 export const stopClip = () => G((g) => { g.clip.playing = false; });
 export const setAlt = (alt: boolean) => G((g) => { g.clip.alt = alt; g.clip.playId++; g.clip.playing = true; });
 
+/** Основной источник не ответил: переключаемся сами, но звук включаем, только если ведущий уже нажал пуск. */
+export const fallbackAlt = () => G((g) => { if (g.clip.alt) return; g.clip.alt = true; if (g.clip.playing) g.clip.playId++; });
+
 /* ---------- финал ---------- */
 export const setBet = (teamId: string, n: number) => G((g, s) => { if (g.betsLocked) return; const r = curRound(s)!; g.bets[teamId] = Math.max(0, Math.min(maxBetFor(s, r, teamId), Math.round(n) || 0)); });
 export const lockBets = (v: boolean) => G((g) => { g.betsLocked = v; });
