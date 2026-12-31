@@ -17,20 +17,21 @@ export function ytApi(): Promise<YTNs> {
 }
 export const ytError = (c: number) => ({ 2: 'неверный номер ролика', 5: 'ошибка плеера', 100: 'ролик удалён или скрыт', 101: 'автор запретил встраивание', 150: 'автор запретил встраивание', 153: 'YouTube не принял источник страницы' } as Record<number, string>)[c] ?? `ошибка ${c}`;
 
-export type ClipStatus = 'idle' | 'loading' | 'playing' | 'ended' | 'error';
-interface Props { media: MediaItem; clip: QClip; playId: number; playing: boolean; alt: boolean; live: boolean; revealed: boolean; volume: number; onStatus?: (s: ClipStatus, note: string) => void }
+export type ClipStatus = 'idle' | 'warming' | 'ready' | 'loading' | 'playing' | 'ended' | 'error';
+interface Props { media: MediaItem; clip: QClip; playId: number; playing: boolean; alt: boolean; live: boolean; revealed: boolean; volume: number; active?: boolean; onStatus?: (s: ClipStatus, note: string) => void }
 
 export function Clip(p: Props) {
   const { media, clip, live, revealed } = p;
   const [st, setSt] = useState<ClipStatus>('idle'); const [note, setNote] = useState('');
   const cb = useRef(p.onStatus); cb.current = p.onStatus;
   const set = (s: ClipStatus, n = '') => { setSt(s); setNote(n); cb.current?.(s, n); };
+  useEffect(() => { if (p.active === false) return; const t = setTimeout(() => cb.current?.(st, note), 0); return () => clearTimeout(t); }, [p.active]);
   const yt = media.src === 'youtube' && !p.alt;
   const isVideo = !clip.audioOnly || (yt && revealed);
-  const show = live && isVideo && (st === 'playing' || (revealed && st !== 'idle' && st !== 'error')) && (yt || media.kind === 'video');
+  const show = live && isVideo && (st === 'playing' || (revealed && (st === 'loading' || st === 'ended'))) && (yt || media.kind === 'video');
   const Icon = clip.audioOnly ? Music2 : Film;
   return (
-    <div className={`clip ${show ? 'is-open' : ''}`} data-status={st}>
+    <div className={`clip ${show ? 'is-open' : ''} ${p.active === false ? 'is-warm' : ''}`} data-status={st}>
       {live && (yt ? <YtEngine key={media.id} {...p} set={set} /> : <FileEngine key={media.id + p.alt} {...p} set={set} />)}
       <div className="clip-cover">
         {st === 'error' ? <><TriangleAlert size={96} /><p>Материал не загрузился</p><small>{note}</small></>
@@ -59,22 +60,34 @@ function YtEngine({ media, clip, playId, playing, volume, set }: EP) {
     }).catch((e) => { failed.current = true; if (!dead) set('error', e.message); });
     return () => { dead = true; try { pl.current?.destroy(); } catch { /* плеер ещё не создан */ } box.current?.replaceChildren(); };
   }, []);
+  const lead = clip.audioOnly ? 0 : Math.min(2, clip.start); const [warm, setWarm] = useState(false);
+  // Разогрев: беззвучно запускаем ролик, пропускаем рекламу и встаём на паузу в начале фрагмента.
   useEffect(() => {
-    const y = pl.current; if (!ready || !y || failed.current) { if (playing && !failed.current) set('loading'); return; }
+    const y = pl.current; if (!ready || !y || warm || failed.current) return;
+    y.mute(); y.playVideo(); set('warming', 'YouTube готовит ролик, возможна реклама'); const t0 = Date.now(); let kicked = 0;
+    const iv = setInterval(() => {
+      if (failed.current) return clearInterval(iv);
+      if (y.getPlayerState() === 1 && y.getCurrentTime() > 0) { clearInterval(iv); y.pauseVideo(); y.seekTo(clip.start - lead, true); setWarm(true); set('ready'); return; }
+      const el = Date.now() - t0; if (el > 4000 * (kicked + 1) && kicked < 3) { kicked++; if (y.getPlayerState() === 2 || y.getPlayerState() === 5) y.playVideo(); }
+      if (el > 100000) { clearInterval(iv); failed.current = true; set('error', 'YouTube не начал воспроизведение. Возьмите запасной вопрос'); }
+    }, 100);
+    return () => clearInterval(iv);
+  }, [ready]);
+  useEffect(() => {
+    const y = pl.current; if (failed.current) return;
+    if (!ready || !warm || !y) { if (playing) set('loading', 'Идёт реклама YouTube, фрагмент начнётся сам'); return; }
     if (!playing) { if (started.current) { y.pauseVideo(); set('idle'); } return; }
-    const fresh = started.current !== playId; const lead = clip.audioOnly ? 0 : Math.min(2, clip.start);
-    y.setVolume(volume);
-    if (fresh) { started.current = playId; if (lead) y.mute(); else y.unMute(); y.seekTo(clip.start - lead, true); }
-    y.playVideo(); set('loading');
-    const t0 = Date.now(); let on = false;
+    const fresh = started.current !== playId; y.setVolume(volume);
+    if (fresh) { started.current = playId; if (lead) y.mute(); else y.unMute(); y.seekTo(clip.start - lead, true); } else y.unMute();
+    y.playVideo(); set('loading'); const t0 = Date.now(); let on = false;
     const iv = setInterval(() => {
       const t = y.getCurrentTime(), run = y.getPlayerState() === 1;
       if (!on && run && t >= clip.start - 0.05) { on = true; y.unMute(); set('playing'); }
       if (on && t >= clip.end) { clearInterval(iv); y.pauseVideo(); set('ended'); }
-      if (!on && Date.now() - t0 > 12000) { clearInterval(iv); y.pauseVideo(); set('error', 'YouTube не начал воспроизведение: проверьте интернет или щёлкните по окну телевизора'); }
+      if (!on && Date.now() - t0 > 60000) { clearInterval(iv); y.pauseVideo(); set('error', 'Ролик завис. Нажмите «Сначала» или щёлкните по окну телевизора'); }
     }, 100);
     return () => clearInterval(iv);
-  }, [ready, playId, playing]);
+  }, [ready, warm, playId, playing]);
   useEffect(() => { pl.current?.setVolume?.(volume); }, [volume]);
   return <div className="clip-yt" ref={box} />;
 }

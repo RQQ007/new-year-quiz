@@ -24,7 +24,7 @@ export const lastSavedAt = () => savedAt;
 /* ---------- синхронизация окон одного браузера ---------- */
 const ME = uid();
 const ch = 'BroadcastChannel' in window ? new BroadcastChannel('new-year-quiz') : null;
-export interface TvInfo { at: number; clip: 'idle' | 'loading' | 'playing' | 'ended' | 'error'; note: string; unlocked: boolean }
+export interface TvInfo { at: number; clip: 'idle' | 'warming' | 'ready' | 'loading' | 'playing' | 'ended' | 'error'; note: string; unlocked: boolean }
 let tv: TvInfo | null = null;
 export const useTv = () => useSyncExternalStore(sub, () => tv);
 export const tvAlive = () => !!tv && Date.now() - tv.at < 5000;

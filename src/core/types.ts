@@ -50,7 +50,7 @@ export interface Game {
   bets: Record<string, number>; betsLocked: boolean;
   history: ScoreEvent[];
 }
-export interface Settings { sound: boolean; snow: boolean; volume: number; optionsLetters: boolean; showScoresBar: boolean }
+export interface Settings { sound: boolean; snow: boolean; volume: number; optionsLetters: boolean; showScoresBar: boolean; /** музыка из отрывков без рекламы */ cleanMusic?: boolean }
 export interface Trash { id: string; at: number; roundId: string; catId?: string; question?: Question; round?: Round; index: number }
 export interface Draw { names: string; count: number; result: string[][] | null }
 export interface AppState {

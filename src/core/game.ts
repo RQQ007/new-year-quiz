@@ -71,6 +71,7 @@ export const openQ = (id: string) => G((g, s) => {
   const { round: r, q } = f;
   resetQ(g); g.qId = id; g.phase = 'question'; g.roundIdx = s.quiz.rounds.findIndex((x) => x.id === r.id);
   setTimer(g, q.timer || r.timer);
+  g.clip.alt = s.settings.cleanMusic !== false && !!q.clip?.audioOnly && !!s.media.find((m) => m.id === q.clip!.mediaId)?.altUrl;
   if (r.type === 'jeopardy') { g.used[id] = true; g.special.teamId = q.special === 'stake' ? g.chooserId : null; g.special.stake = isSolo(q) ? q.points || r.points : 0; }
   g.special.shown = q.special === 'none' || q.special === 'bonus' || r.type === 'final';
   g.open = g.special.shown && r.type !== 'final' ? true : r.type === 'final';
@@ -148,6 +149,12 @@ export const setChooser = (id: string | null) => G((g) => { g.chooserId = id; })
 export const toggleUsed = (id: string) => G((g) => { if (g.used[id]) delete g.used[id]; else g.used[id] = true; });
 
 /* ---------- медиа ---------- */
+/** Следующий ролик YouTube: плеер готовится заранее, чтобы реклама прошла до вопроса. */
+export function nextVideo(s: AppState): Question | undefined {
+  const r = curRound(s); const g = s.game; if (!r || r.type === 'jeopardy' || r.type === 'blitz' || !['intro', 'question'].includes(g.phase)) return;
+  const l = activeQs(r); const i = g.phase === 'intro' ? -1 : l.findIndex((q) => q.id === g.qId);
+  return l.slice(i + 1, i + 4).find((q) => { const m = q.clip && s.media.find((x) => x.id === q.clip!.mediaId); return m?.src === 'youtube' && !(q.clip!.audioOnly && m.altUrl && s.settings.cleanMusic !== false); });
+}
 export const playClip = () => G((g) => { g.clip.playId++; g.clip.playing = true; });
 export const toggleClip = () => G((g) => { if (!g.clip.playId) g.clip.playId++; g.clip.playing = !g.clip.playing; });
 export const stopClip = () => G((g) => { g.clip.playing = false; });

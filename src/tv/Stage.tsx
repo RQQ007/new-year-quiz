@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AppState, Question, Round } from '../core/types';
-import { activeQs, blitzPack, curQ, curRound, isSolo, ranking, fallbackAlt, timerLeft, valueOf } from '../core/game';
+import { activeQs, blitzPack, curQ, curRound, isSolo, nextVideo, ranking, fallbackAlt, timerLeft, valueOf } from '../core/game';
 import { fmt, plural } from '../core/tools';
 import { Clip, type ClipStatus } from './Clip';
 import { Confetti, Picture, Score, ScoreBar, Snow } from './bits';
@@ -25,6 +25,7 @@ export function Stage({ s, live = false, onStatus }: { s: AppState; live?: boole
         <div className="garland" aria-hidden>{Array.from({ length: 32 }, (_, i) => <i key={i} style={{ animationDelay: `${(i % 5) * 0.7}s`, top: 8 + Math.sin((i / 31) * Math.PI * 4) ** 2 * 18 }} />)}</div>
         {s.settings.snow && <Snow />}
         <div className="stage-in" key={g.phase + g.roundIdx}>{body(s, r, live, onStatus)}</div>
+        <Clips s={s} live={live} onStatus={onStatus} />
         {bar && <ScoreBar s={s} />}
       </div>
     </div>
@@ -42,6 +43,14 @@ function body(s: AppState, r: Round | undefined, live: boolean, onStatus?: (c: C
   }
 }
 
+/** Плееры живут отдельно от вопросов: следующий ролик готовится, пока идёт текущий вопрос. */
+function Clips({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (c: ClipStatus, n: string) => void }) {
+  const g = s.game; const cur = g.phase === 'question' && g.special.shown ? curQ(s)?.q : undefined; const next = live && onStatus ? nextVideo(s) : undefined;
+  const list = [cur, next].filter((q, i, a): q is Question => !!q?.clip && a.indexOf(q) === i); if (!list.length) return null;
+  return <div className="clip-layer">{list.map((q) => { const m = s.media.find((x) => x.id === q.clip!.mediaId); if (!m) return null; const on = q === cur;
+    return <Clip key={q.id + m.id + q.clip!.start} media={m} clip={q.clip!} active={on} playId={on ? g.clip.playId : 0} playing={on && g.clip.playing} alt={on ? g.clip.alt : false} live={live} revealed={on && g.revealed} volume={s.settings.volume}
+      onStatus={on ? (c, n) => { onStatus?.(c, n); if (live && c === 'error' && m.altUrl && !g.clip.alt && q.clip!.audioOnly && onStatus) fallbackAlt(); } : undefined} />; })}</div>;
+}
 function Lobby({ s }: { s: AppState }) {
   return <div className="lobby"><p className="kicker">{s.quiz.subtitle}</p><h1>{s.quiz.title}</h1>
     {s.teams.length > 0 && <div className="lobby-teams" data-n={Math.min(4, s.teams.length)}>{s.teams.map((t) => <div key={t.id} style={{ '--c': t.color } as React.CSSProperties}><h3>{t.name}</h3><p>{t.members.map((m) => m.name).join(', ')}</p></div>)}</div>}</div>;
@@ -68,8 +77,6 @@ function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (
       <header><div><span className="pill">{cat?.title ?? r.title}</span>{r.type === 'jeopardy' || fin ? null : no > 0 && <span className="count">Вопрос {no} из {list.length}</span>}{q.special === 'bonus' && <span className="pill gold">Бонус: ×2 без штрафа</span>}{!fin && <span className="cost">{fmt(val)} {plural(val, 'балл', 'балла', 'баллов')}</span>}</div><Timer s={s} /></header>
       <main>
         {hasMedia && <div className="media-frame">
-          {cl && q.clip && <Clip media={cl} clip={q.clip} playId={g.clip.playId} playing={g.clip.playing} alt={g.clip.alt} live={live} revealed={g.revealed} volume={s.settings.volume}
-            onStatus={(c, n) => { onStatus?.(c, n); if (live && c === 'error' && cl.altUrl && !g.clip.alt && q.clip!.audioOnly && onStatus) fallbackAlt(); }} />}
           {im && q.image && <div className={cl ? 'pic-side' : 'pic-full'}><Picture media={im} img={q.image} stage={g.revealStage} /></div>}
         </div>}
         <div className="q-text">
