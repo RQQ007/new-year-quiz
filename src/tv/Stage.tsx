@@ -53,7 +53,7 @@ export function Timer({ s, big }: { s: AppState; big?: boolean }) {
   const t = s.game.timer; useTick(!!t.endsAt); const left = timerLeft(s.game); const p = t.dur ? left / t.dur : 0; const R = 52, C = 2 * Math.PI * R;
   return <div className={`timer ${big ? 'big' : ''} ${t.endsAt && left <= 5 ? 'hot' : ''} ${!t.endsAt ? 'still' : ''}`}><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r={R} /><circle className="arc" cx="60" cy="60" r={R} strokeDasharray={C} strokeDashoffset={C * (1 - p)} /></svg><b>{Math.ceil(left)}</b></div>;
 }
-const sizeFor = (t: string, media: boolean) => { const n = t.length; const w = Math.max(...t.split(/\s+/).map((x) => x.length)); return media ? Math.min(n < 45 ? 56 : n < 90 ? 46 : 38, Math.floor(790 / w)) : n < 60 ? 88 : n < 110 ? 72 : n < 170 ? 60 : 50; };
+const sizeFor = (t: string, media: boolean) => { const n = t.length; const w = Math.max(...t.split(/\s+/).map((x) => x.length)); return media ? Math.min(n < 45 ? 56 : n < 90 ? 46 : 38, Math.floor(700 / w)) : n < 60 ? 88 : n < 110 ? 72 : n < 170 ? 60 : 50; };
 
 function Quest({ s, live, onStatus }: { s: AppState; live: boolean; onStatus?: (c: ClipStatus, n: string) => void }) {
   const f = curQ(s); const g = s.game; if (!f) return <div className="lobby"><h1>Вопрос не найден</h1></div>;
