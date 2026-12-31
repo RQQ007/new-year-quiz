@@ -32,9 +32,9 @@ export interface Round {
   blitz: { count: number; time: number; bonus: number };
   maxBet: number;
 }
-export interface Quiz { id: string; title: string; subtitle: string; rounds: Round[] }
+export interface Quiz { id: string; title: string; subtitle: string; rounds: Round[]; rev?: number }
 export interface Team { id: string; name: string; color: string; members: { id: string; name: string }[] }
-export interface ScoreEvent { id: string; key: string; teamId: string; delta: number; reason: string; at: number; undone: boolean }
+export interface ScoreEvent { id: string; key: string; teamId: string; delta: number; reason: string; at: number; undone: boolean; roundId?: string }
 export type Phase = 'lobby' | 'intro' | 'question' | 'board' | 'blitz' | 'scores' | 'winner';
 export interface Game {
   status: 'idle' | 'running' | 'finished'; startedAt: number;

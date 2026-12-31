@@ -27,10 +27,11 @@ export function penaltyOf(s: AppState, r: Round, q: Question) {
   if (q.penalty !== null) return q.penalty * r.multiplier;
   return r.type === 'jeopardy' ? valueOf(s, r, q) * r.penalty : r.penalty * r.multiplier;
 }
-export const maxBetFor = (s: AppState, r: Round, teamId: string) => r.maxBet > 0 ? r.maxBet : Math.max(scoreOf(s.game, teamId), 10);
+export const maxBetFor = (s: AppState, r: Round, teamId: string) => r.maxBet > 0 ? r.maxBet : Math.max(scoreOf(s.game, teamId), 100);
 export const timerLeft = (g: Game) => (g.timer.endsAt ? Math.max(0, (g.timer.endsAt - Date.now()) / 1000) : g.timer.left);
 export const blitzPack = (r: Round, g: Game, teamId: string): Question[] => {
-  const pool = activeQs(r); const n = r.blitz.count;
+  // когда основных вопросов не хватает на все команды, берём из запаса
+  const pool = [...activeQs(r), ...r.questions.filter((q) => q.reserve)]; const n = r.blitz.count;
   const order = Object.keys(g.blitz.results); const i = Math.max(0, order.includes(teamId) ? order.indexOf(teamId) : order.length);
   return pool.length ? Array.from({ length: n }, (_, k) => pool[(i * n + k) % pool.length]) : [];
 };
@@ -42,7 +43,7 @@ const pause = (g: Game) => { g.timer.left = timerLeft(g); g.timer.endsAt = null;
 const run = (g: Game) => { if (g.timer.left <= 0) g.timer.left = g.timer.dur; g.timer.endsAt = Date.now() + g.timer.left * 1000; };
 function put(g: Game, key: string, teamId: string, delta: number, reason: string) {
   g.history = g.history.filter((e) => e.key !== key || e.teamId !== teamId);
-  if (delta) g.history.push({ id: uid(), key, teamId, delta, reason, at: Date.now(), undone: false });
+  if (delta) g.history.push({ id: uid(), key, teamId, delta, reason, at: Date.now(), undone: false, roundId: getState().quiz.rounds[g.roundIdx]?.id });
 }
 function resetQ(g: Game) {
   g.open = false; g.revealed = false; g.revealStage = 0; g.hints = 0; g.marks = {};
@@ -136,6 +137,11 @@ export const mark = (teamId: string, ok: boolean | null) => G((g, s) => {
   put(g, q.id, teamId, d, `${r.title}: ${fin ? 'ставка' : `вопрос ${activeQs(r).findIndex((x) => x.id === q.id) + 1}`} — ${ok ? 'верно' : 'ошибка'}`);
 });
 export const addScore = (teamId: string, delta: number, reason: string) => G((g) => put(g, uid(), teamId, delta, reason || 'Ручная корректировка'));
+const sumOf = (g: Game, teamId: string, roundId: string | undefined, skip = '') => g.history.reduce((a, e) => (e.teamId === teamId && e.roundId === roundId && !e.undone && e.key !== skip ? a + e.delta : a), 0);
+/** Сколько команда набрала в текущем этапе. */
+export const roundScore = (s: AppState, teamId: string) => sumOf(s.game, teamId, curRound(s)?.id);
+/** Ведущий вписывает баллы за этап: программа добавляет разницу с уже отмеченными ответами. */
+export const setRoundScore = (teamId: string, n: number) => G((g, s) => { const r = curRound(s); if (!r) return; const key = 'manual:' + r.id; put(g, key, teamId, n - sumOf(g, teamId, r.id, key), `${r.title}: баллы вписал ведущий`); });
 export const toggleEvent = (id: string) => G((g) => { const e = g.history.find((x) => x.id === id); if (e) e.undone = !e.undone; });
 
 /* ---------- особые вопросы ---------- */

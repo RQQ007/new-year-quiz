@@ -1,7 +1,8 @@
 import { Play, Users, Shuffle, PencilLine, Images, Trophy, SlidersHorizontal, Archive, MonitorPlay, RotateCcw } from 'lucide-react';
-import { useApp, allQuestions } from '../core/store';
+import { useApp, allQuestions, update } from '../core/store';
+import { QUIZ_REV } from '../data/defaultQuiz';
 import { ranking, startGame, activeQs } from '../core/game';
-import { fmt, plural } from '../core/tools';
+import { fmt, plural, updateQuiz } from '../core/tools';
 import { go, openTv } from '../ui/router';
 import { Btn, confirm, toast } from '../ui/kit';
 
@@ -19,7 +20,9 @@ export function Home() {
   const s = useApp((x) => x); const g = s.game; const people = s.teams.reduce((a, t) => a + t.members.length, 0);
   const live = g.status !== 'idle'; const lead = ranking(s)[0]; const qs = s.quiz.rounds.reduce((a, r) => a + activeQs(r).length, 0); const spare = allQuestions(s.quiz).length - qs;
   const st = g.status === 'idle' ? 'Не начата' : g.status === 'finished' ? 'Завершена' : g.phase === 'lobby' ? 'Готова к старту' : `Раунд ${g.roundIdx + 1}`;
+  const stale = (s.quiz.rev ?? 1) < QUIZ_REV;
   return <div className="home">
+    {stale && <section className="card notice"><div><b>Есть новый набор вопросов</b><p className="muted">Команды и настройки останутся. Счёт обнулится, а нынешние вопросы с вашими правками уйдут в резервную копию.</p></div><div className="row"><Btn kind="primary" onClick={async () => { await updateQuiz(); toast('Вопросы обновлены'); }}>Обновить вопросы</Btn><Btn kind="ghost" onClick={() => update((d) => { d.quiz.rev = QUIZ_REV; })}>Оставить мои</Btn></div></section>}
     <section className="hero"><div><h1>{s.quiz.title}</h1><p>{live && g.status === 'running' && g.phase !== 'lobby' ? `Идёт раунд ${g.roundIdx + 1}: «${s.quiz.rounds[g.roundIdx]?.title}».${lead && lead.score > 0 ? ` Впереди ${lead.team.name}, ${fmt(lead.score)}.` : ''}` : g.status === 'finished' ? 'Игра окончена. Можно посмотреть итоги или начать новую.' : 'Добавьте команды, выведите экран на телевизор и начинайте.'}</p>
       <div className="row">{live ? <><Btn kind="primary xl" icon={<Play size={22} />} onClick={() => go('host')}>Продолжить игру</Btn><Btn kind="xl" icon={<RotateCcw size={20} />} onClick={() => begin(s.teams.length, true)}>Начать заново</Btn></> : <Btn kind="primary xl" icon={<Play size={22} />} onClick={() => begin(s.teams.length, false)}>Начать игру</Btn>}
         <Btn kind="xl" icon={<MonitorPlay size={20} />} onClick={() => openTv() || toast('Браузер заблокировал окно: разрешите всплывающие окна', 'bad')}>Окно для телевизора</Btn></div></div>

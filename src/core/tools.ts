@@ -85,6 +85,12 @@ export async function saveSlot(name: string, auto = false, id = uid()) {
 export const delSlot = (id: string) => db.del('saves', id);
 export async function loadSlot(s: Slot) { await saveSlot('Резервная копия перед загрузкой', true); await replaceState(s.state); }
 export async function resetAll() { await saveSlot('Резервная копия перед сбросом', true); await replaceState(defaultState()); }
+/** Новый набор вопросов: команды и настройки остаются, старый квиз уходит в резервную копию. */
+export async function updateQuiz() {
+  await saveSlot('Резервная копия перед обновлением вопросов', true);
+  const s = getState(); const d = defaultState(); const own = s.media.filter((m) => !d.media.some((x) => x.id === m.id));
+  await replaceState({ ...d, teams: s.teams, settings: s.settings, draw: s.draw, media: [...own, ...d.media] });
+}
 export function download(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 /* ---------- поиск материалов ---------- */

@@ -18,7 +18,7 @@ export function Stage({ s, live = false, onStatus }: { s: AppState; live?: boole
     f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect();
   }, []);
   const g = s.game; const r = curRound(s); useSounds(s, live);
-  const bar = s.settings.showScoresBar && s.teams.length > 0 && ['question', 'board', 'blitz'].includes(g.phase);
+  const bar = s.settings.showScoresBar && s.teams.length > 0 && ['intro', 'question', 'board', 'blitz'].includes(g.phase);
   return (
     <div className="stage-box" ref={box}>
       <div className={`stage phase-${g.phase}`} style={{ transform: `translate(-50%,-50%) scale(${k})`, '--accent': r?.accent ?? '#e9c46a' } as React.CSSProperties}>
